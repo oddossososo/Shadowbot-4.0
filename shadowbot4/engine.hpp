@@ -37,7 +37,7 @@ struct SearchResult {
     int score=0, depth=0, seldepth=0;
     std::uint64_t nodes=0;
     int survival_moves=0, forced_loss_moves=0, survival_unknown=0;
-    bool critical=false, emergency=false, only_survival_move_verified=false, only_survival_move_forced=false;
+    bool critical=false, emergency=false, winning_guard=false, only_survival_move_verified=false, only_survival_move_forced=false;
 };
 class Engine {
 public:
@@ -71,6 +71,9 @@ private:
     std::array<std::uint8_t,MAX_PLY> consecutive_check_extensions_{};
     int seldepth_=0;
     bool emergency_mode_=false;
+    // When ahead, search the opponent's replies without selective pruning.
+    sb::Color root_side_=sb::WHITE;
+    bool winning_guard_mode_=false;
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};
     std::string eval_file_;

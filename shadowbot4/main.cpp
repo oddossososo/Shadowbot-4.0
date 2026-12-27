@@ -279,6 +279,7 @@ void go(const std::vector<std::string>& t) {
             << " forced_mate_moves " << r.forced_loss_moves
             << " unverified_moves " << r.survival_unknown
             << " proof_horizon_plies 5"
+            << " winning_guard_active " << (r.winning_guard ? 1 : 0)
             << (r.only_survival_move_verified
                 ? " only_survival_move " + sb::move_to_uci(r.only_survival_move)
                 : "")

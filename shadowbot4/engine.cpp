@@ -172,6 +172,7 @@ bool Engine::resize_hash(int mb){
     catch(const std::bad_alloc&) { return false; }
 }
 void Engine::new_game(){
+    winning_guard_mode_=false;emergency_mode_=false;
     std::fill(tt_.begin(),tt_.end(),Entry{});
     for(auto& k:killers_)k={sb::Move::NO_MOVE,sb::Move::NO_MOVE};
     for(auto& s:history_)for(auto& f:s)f.fill(0);
@@ -382,16 +383,22 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     }
     path_keys_[ply]=p.key;
     const bool check=p.in_check(p.side);
-    if(depth<=0)return quiescence(p,acc,alpha,beta,ply);
+    // A winning score is not permission to assume the opponent has no resources.
+    // On opponent turns, retain quiet alternatives by disabling selective pruning.
+    const bool protect_opponent_counterplay=winning_guard_mode_&&p.side!=root_side_;
+    if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply);
+    // Give the opponent one extra ply while ahead so quiet defensive resources
+    // are searched instead of disappearing at the normal horizon.
+    if(depth<=0&&protect_opponent_counterplay)depth=1;
     const int original_alpha=alpha;Entry& entry=tt_[p.key%tt_.size()];sb::Move ttmove=sb::Move::NO_MOVE;
     int tt_depth=-1,tt_score=0;
-    if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
-    if(depth>=4&&ttmove.from<0&&!check)--depth;
+    if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
+    if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
-    if(!emergency_mode_&&excluded.from<0&&!pv&&!check&&ttmove.from<0&&depth<=2&&
+    if(!emergency_mode_&&!protect_opponent_counterplay&&excluded.from<0&&!pv&&!check&&ttmove.from<0&&depth<=2&&
        static_eval+180*depth<=alpha){
         const int razor=quiescence(p,acc,alpha,beta,ply);
         if(razor<=alpha)return razor;
@@ -409,9 +416,9 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     }
     const bool improving=ply>=2&&static_eval>static_eval_stack_[ply-2];
     static_eval_stack_[ply]=static_eval;
-    if(!emergency_mode_&&!pv&&!check&&depth<=6&&static_eval-(rfp_margin_+(improving?15:0))*depth>=beta)
+    if(!emergency_mode_&&!protect_opponent_counterplay&&!pv&&!check&&depth<=6&&static_eval-(rfp_margin_+(improving?15:0))*depth>=beta)
         return static_eval-(rfp_margin_+(improving?15:0))*depth;
-    if(!emergency_mode_&&depth>=3&&!check&&ply>0&&beta<MATE-MAX_PLY&&has_non_pawn_material(p,p.side)){
+    if(!emergency_mode_&&!protect_opponent_counterplay&&depth>=3&&!check&&ply>0&&beta<MATE-MAX_PLY&&has_non_pawn_material(p,p.side)){
         sb::StateInfo ns;p.make_null(ns);
         const int reduction=2+depth/4+std::min(2,std::max(0,(static_eval-beta)/250));
         path_capture_[ply+1]=false;
@@ -427,7 +434,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             }else return beta;
         }
     }
-    if(!emergency_mode_&&excluded.from<0&&!pv&&!check&&depth>=5&&beta<MATE-MAX_PLY){
+    if(!emergency_mode_&&!protect_opponent_counterplay&&excluded.from<0&&!pv&&!check&&depth>=5&&beta<MATE-MAX_PLY){
         const int probcut_beta=beta+probcut_margin_;
         sb::MoveList tactical;sb::generate_captures(p,tactical);
         std::array<int,256> tactical_scores{};
@@ -454,8 +461,8 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         std::swap(scores[i],scores[pick]);std::swap(moves[i],moves[pick]);const auto m=moves[i];
         if(excluded.from>=0&&m==excluded)continue;
         const bool capture=p.is_capture(m);const bool quiet=!capture&&!is_promotion(m);
-        if(!emergency_mode_&&!check&&capture&&depth<=5&&see(p,m)<-depth*55)continue;
-        if(!emergency_mode_&&!pv&&!check&&quiet&&depth<=4&&searched>=5+depth*depth&&scores[i]<400000)continue;
+        if(!emergency_mode_&&!protect_opponent_counterplay&&!check&&capture&&depth<=5&&see(p,m)<-depth*55)continue;
+        if(!emergency_mode_&&!protect_opponent_counterplay&&!pv&&!check&&quiet&&depth<=4&&searched>=5+depth*depth&&scores[i]<400000)continue;
         const sb::Color mover=p.side;
         const int move_history=quiet?history_[mover][m.from][m.to]:0;
         const sb::Position before=p;auto child_acc=acc;sb::StateInfo st;
@@ -470,7 +477,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             (m==killers_[ply][0]||m==killers_[ply][1]);
         const bool counter_move=previous.from>=0&&previous.to>=0&&
             m==countermove_[previous.from][previous.to];
-        if(!emergency_mode_&&!pv&&!check&&quiet&&!gives_check&&m!=ttmove&&!killer_move&&!counter_move){
+        if(!emergency_mode_&&!protect_opponent_counterplay&&!pv&&!check&&quiet&&!gives_check&&m!=ttmove&&!killer_move&&!counter_move){
             const int futility_margin=180+110*(depth-1);
             if(depth>=2&&depth<=3&&searched>0&&
                static_eval+futility_margin<=alpha&&move_history<3000){
@@ -507,11 +514,11 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         const int d=depth-1+extension;int score;
         if(searched==0)score=-search_node(p,child_acc,d,-beta,-alpha,ply+1,pv,m);
         else{
-            int reduction=(!emergency_mode_&&depth>=3&&searched>=3&&quiet&&!check)?std::min(3,lmr_base_+int(std::log2(depth)*std::log2(searched+1)/double(lmr_divisor_))):0;
+            int reduction=(!emergency_mode_&&!protect_opponent_counterplay&&depth>=3&&searched>=3&&quiet&&!check)?std::min(3,lmr_base_+int(std::log2(depth)*std::log2(searched+1)/double(lmr_divisor_))):0;
             if(pv&&reduction>0)--reduction;
             if(gives_check)reduction=0;
-            if(!emergency_mode_&&move_history>2048&&reduction>0)--reduction;
-            else if(move_history< -2048)++reduction;
+            if(!emergency_mode_&&!protect_opponent_counterplay&&move_history>2048&&reduction>0)--reduction;
+            else if(!emergency_mode_&&!protect_opponent_counterplay&&move_history< -2048)++reduction;
             reduction=std::clamp(reduction,0,std::min(3,d-1));
             score=-search_node(p,child_acc,d-reduction,-alpha-1,-alpha,ply+1,false,m);
             if(score>alpha&&reduction)score=-search_node(p,child_acc,d,-alpha-1,-alpha,ply+1,false,m);
@@ -556,10 +563,14 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         soft_deadline_=search_start_+std::chrono::milliseconds(initial_soft);
     } else { soft_timed_=false;normal_soft_budget_ms_=0; }
     SearchResult result;sb::MoveList legal;sb::generate_legal(root,legal);if(legal.empty())return result;result.best=legal[0];
+    root_side_=root.side;winning_guard_mode_=false;
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     const int root_static_eval=evaluate(root,root_acc);
     result.critical=critical_position(root,legal);
     result.emergency=emergency_position(root,legal,root_static_eval);
+    // Start conservatively if the static root evaluation already shows a clear edge.
+    winning_guard_mode_=root_static_eval>=250;
+    result.winning_guard=winning_guard_mode_;
 
     // Classify every legal move against a bounded forced-mate proof. A move
     // is counted as survival only when the proof search completed and found
@@ -615,6 +626,9 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         completed_root_scores=root_scores_;
         Entry& e=tt_[root.key%tt_.size()];if(e.key==root.key&&e.move.from>=0)result.best=e.move;
         result.score=score;result.depth=d;result.seldepth=seldepth_;result.nodes=nodes_;
+        // Re-evaluate this mode from the current completed iteration, never from a prior plan.
+        winning_guard_mode_=score>=250;
+        result.winning_guard=winning_guard_mode_;
         const bool score_spike=d>1&&std::abs(score-previous_score)>120;
         const bool best_move_changed=d>1&&result.best!=previous_iteration_best;
         previous_score=score;
@@ -666,7 +680,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         result.only_survival_move_forced=true;
     }
     result.nodes=nodes_;result.seldepth=seldepth_;
-    emergency_mode_=false;
+    emergency_mode_=false;winning_guard_mode_=false;
     return result;
 }
 }
