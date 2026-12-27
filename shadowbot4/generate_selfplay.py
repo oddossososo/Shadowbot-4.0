@@ -228,9 +228,12 @@ def generate(engine_path: str, output: Path, games: int, depth: int,
                         row["split"] = "validation" if game_order % 5 == 0 else "train"
                         merged.write(json.dumps(row, separators=(",", ":")) + "\n")
         temp_output.replace(output)
-    else:
+    except Exception:
+        temp_output = output.with_suffix(output.suffix + ".tmp")
+        temp_output.unlink(missing_ok=True)
         for part in parts:
             part.unlink(missing_ok=True)
+        raise
     print(f"Parallel pure Shadowbot self-play complete: {games} games, {workers} workers", flush=True)
 
 
