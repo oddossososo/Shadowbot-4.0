@@ -72,8 +72,6 @@ private:
     int seldepth_=0;
     bool emergency_mode_=false;
     // When ahead, search the opponent's replies without selective pruning.
-    sb::Color root_side_=sb::WHITE;
-    bool winning_guard_mode_=false;
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};
     std::string eval_file_;
