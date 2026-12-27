@@ -615,10 +615,15 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     }
     std::vector<std::pair<sb::Move,int>> fallback_root_scores;
     for(int i=0;i<legal.size();++i){
-            const auto m=legal[i];const sb::Position before=root;auto child_acc=root_acc;sb::StateInfo st;
+            const auto m=legal[i];
+            std::optional<sb::Position> before;
+            std::optional<nnue3::Accumulator> child_acc;
+            if(net_.loaded){before.emplace(root);child_acc.emplace(root_acc);}
+            sb::StateInfo st;
             if(!root.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
-            if(net_.loaded)nnue3::update(net_,before,root,child_acc);
-            const int score=-evaluate(root,child_acc);
+            if(net_.loaded)nnue3::update(net_,*before,root,*child_acc);
+            const auto& next_acc=child_acc?*child_acc:root_acc;
+            const int score=-evaluate(root,next_acc);
             root.unmake_move(st);
         fallback_root_scores.push_back({m,score});
     }
