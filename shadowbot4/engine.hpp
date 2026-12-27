@@ -17,6 +17,7 @@ static_assert(sizeof(void*) == 8, "64-bit build required");
 namespace nnue3 = shadowbot::nnue3;
 
 namespace sb4 {
+namespace dpe { struct StyleVector; }
 // True when the side to move can deliver checkmate on its next move.
 bool opponent_has_mate_in_1(sb::Position position);
 constexpr int INF=32000, MATE=30000, MAX_PLY=128;
@@ -90,7 +91,7 @@ private:
     int evaluate(const sb::Position& p,const nnue3::Accumulator& acc) const;
     int search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int alpha,int beta,int ply,bool pv,const sb::Move& previous,const sb::Move& excluded=sb::Move::NO_MOVE);
     int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed);
-    int move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous) const;
+    int move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous,const dpe::StyleVector& style) const;
     int see(sb::Position p,const sb::Move& m) const;
     bool should_stop();
     static int score_to_tt(int score,int ply);
