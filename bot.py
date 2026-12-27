@@ -310,6 +310,17 @@ def choose(b,state):
  if not legal:return None
  if b.is_checkmate() or b.is_stalemate() or b.is_insufficient_material():
   return None
+
+ # Never let an opening policy, Polyglot book, experience record, or tablebase
+ # bypass an immediate forced checkmate. Check every legal move on the live board.
+ for candidate_move in legal:
+  candidate_board=b.copy()
+  candidate_board.push(candidate_move)
+  if candidate_board.is_checkmate():
+   _MOVE_CHOICE.source = "mate"
+   LOG.info("Taking immediate checkmate: %s (ply=%d)",candidate_move.uci(),len(b.move_stack))
+   return candidate_move
+
  if state.get("_elo_limit"):
   return run_shadowbot(b,state)
 
