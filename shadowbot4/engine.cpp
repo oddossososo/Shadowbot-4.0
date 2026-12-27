@@ -120,28 +120,31 @@ int blocked_early_rook_penalty(const sb::Position& p,sb::Color side){
     const int home_rank=side==sb::WHITE?0:7;
     const int pawn_rank=side==sb::WHITE?1:6;
     if(p.king_square(side)!=sb::make_square(4,home_rank))return 0;
-    int phase=0,undeveloped_minors=0;
-    bool blocked_rook=false;
-    for(int sq=0;sq<64;++sq){
-        const auto pc=p.board[sq];
-        if(!pc||sb::color_of(pc)!=side)continue;
-        const auto type=sb::type_of(pc);
-        if(type==sb::KNIGHT||type==sb::BISHOP){
-            ++phase;
-            const int file=sb::file_of(sq);
-            const int home_file=type==sb::KNIGHT?(file==1||file==6?file:-1):(file==2||file==5?file:-1);
-            if(home_file>=0&&sb::rank_of(sq)==home_rank)++undeveloped_minors;
-        }else if(type==sb::ROOK){
-            phase+=2;
-            const int file=sb::file_of(sq);
-            if(sb::rank_of(sq)==home_rank&&file!=0&&file!=7){
-                const auto pawn=p.board[sb::make_square(file,pawn_rank)];
-                if(pawn&&sb::color_of(pawn)==side&&sb::type_of(pawn)==sb::PAWN)
-                    blocked_rook=true;
-            }
-        }else if(type==sb::QUEEN)phase+=4;
+
+    // Only inspect the four original minor-piece squares; this runs in every
+    // NNUE evaluation, so avoid a full-board scan in the hot path.
+    int undeveloped_minors=0;
+    const int minor_files[4]={1,6,2,5};
+    const sb::PieceType minor_types[4]={sb::KNIGHT,sb::KNIGHT,sb::BISHOP,sb::BISHOP};
+    for(int i=0;i<4;++i){
+        const auto pc=p.board[sb::make_square(minor_files[i],home_rank)];
+        if(pc && sb::color_of(pc)==side && sb::type_of(pc)==minor_types[i])
+            ++undeveloped_minors;
     }
-    if(phase<8||undeveloped_minors<2||!blocked_rook)return 0;
+    if(undeveloped_minors<2)return 0;
+
+    // A rook on its home rank, off the corner, directly behind its own pawn.
+    bool blocked_rook=false;
+    for(int file=1;file<=6;++file){
+        const auto rook=p.board[sb::make_square(file,home_rank)];
+        if(!rook||sb::color_of(rook)!=side||sb::type_of(rook)!=sb::ROOK)continue;
+        const auto pawn=p.board[sb::make_square(file,pawn_rank)];
+        if(pawn&&sb::color_of(pawn)==side&&sb::type_of(pawn)==sb::PAWN){
+            blocked_rook=true;
+            break;
+        }
+    }
+    if(!blocked_rook)return 0;
     return 12+8*std::min(3,undeveloped_minors-1);
 }
 }
