@@ -1,0 +1,20 @@
+{
+  "profile": "CCRL-preparation",
+  "notes": "Reference/preflight profile only. CCRL testers control the actual tournament environment and opening book.",
+  "engine": {
+    "own_book": false,
+    "book_learning": false,
+    "position_learning": false,
+    "live_parameter_updates": false,
+    "frozen_evaluation_network": true,
+    "runtime_teacher_engines": false,
+    "threads": 1,
+    "hash_mb": 64
+  },
+  "testing": {
+    "opening_book": "tester_supplied_shared_book",
+    "time_control": "tester_supplied",
+    "verify_standalone_executable": true,
+    "record_engine_version_and_network_hash": true
+  }
+}
