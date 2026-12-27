@@ -597,7 +597,9 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     // Classify every legal move against a bounded forced-mate proof. A move
     // is counted as survival only when the proof search completed and found
     // no forced mate for the opponent within five plies.
-    int proof_budget=12000;
+    // Keep root safety classification from delaying a live move. This is a
+    // best-effort proof: exhausted budget means Unknown, never a false safe result.
+    int proof_budget=1500;
     sb::Move sole_survival_candidate=sb::Move::NO_MOVE;
     for(int i=0;i<legal.size();++i){
         const auto m=legal[i];sb::Position child=root;sb::StateInfo st;
