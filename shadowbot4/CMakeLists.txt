@@ -39,7 +39,7 @@ else()
 endif()
 
 add_library(shadowbot4_core
-  bitboard.cpp attacks.cpp position.cpp movegen.cpp nnue3.cpp engine.cpp
+  bitboard.cpp attacks.cpp position.cpp movegen.cpp nnue3.cpp engine.cpp sbl.cpp
   ${SHADOWBOT4_EMBEDDED_SOURCE}
 )
 target_include_directories(shadowbot4_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -82,11 +82,16 @@ add_executable(shadowbot4_uci_legality_test uci_legality_test.cpp)
 target_link_libraries(shadowbot4_uci_legality_test PRIVATE shadowbot4_core)
 add_test(NAME shadowbot4_uci_root_legality COMMAND shadowbot4_uci_legality_test)
 
+add_executable(shadowbot4_sbl_test sbl_test.cpp)
+target_link_libraries(shadowbot4_sbl_test PRIVATE shadowbot4_core)
+add_test(NAME shadowbot4_sbl_parser COMMAND shadowbot4_sbl_test)
+
 # Prevent a pathological search regression from hanging CI indefinitely.
 set_tests_properties(
   shadowbot4_startpos_perft5
   shadowbot4_mate_safety
   shadowbot4_nnue3_incremental
   shadowbot4_uci_root_legality
+  shadowbot4_sbl_parser
   PROPERTIES TIMEOUT 240
 )
