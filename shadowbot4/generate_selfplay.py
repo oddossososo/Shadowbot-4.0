@@ -113,8 +113,12 @@ def _generate_single(engine_path: str, output: Path, games: int, depth: int,
                         game_token = object()
                         positions = []
                         game_started = time.monotonic()
+                        print(
+                            f"worker seed={seed} game={game_no}/{games} started "
+                            f"(depth={depth}, max_plies={max_plies})", flush=True
+                        )
                         try:
-                            for _ in range(max_plies):
+                            for ply_index in range(max_plies):
                                 if time.monotonic() - game_started > game_timeout:
                                     raise TimeoutError(f"game exceeded {game_timeout:.0f}s limit")
                                 if board.is_game_over(claim_draw=True):
@@ -130,6 +134,13 @@ def _generate_single(engine_path: str, output: Path, games: int, depth: int,
                                       if score is not None else cp_white(engine, board, depth))
                                 positions.append({"fen": board.fen(), "cp": int(cp or 0)})
                                 board.push(result.move)
+                                if (ply_index + 1) % 16 == 0:
+                                    elapsed = time.monotonic() - game_started
+                                    print(
+                                        f"worker seed={seed} game={game_no}/{games} "
+                                        f"plies={ply_index + 1}/{max_plies} "
+                                        f"elapsed={elapsed:.1f}s", flush=True
+                                    )
                         except (chess.engine.EngineError, RuntimeError, TimeoutError) as exc:
                             failed += 1
                             raise RuntimeError(
