@@ -206,17 +206,24 @@ def _start_shadowbot_engine():
           str(nnue_path) if nnue_path is not None else "not found (handcrafted fallback)")
 
 def configure_elo_picker(limit_strength, elo=3000, game_id=None):
- """Store per-game Elo settings; apply them lazily when that game next searches.
+ """Store game settings without starting the shared engine during game setup.
 
- Starting/configuring the shared UCI process here can block a gameFull worker
- behind another game's search lock. Game setup must stay non-blocking.
+ The legacy no-game form still applies immediately for explicit callers.
  """
+ global SHADOWBOT_PROCESS, CURRENT_ENGINE_ELO
  normalized=(bool(limit_strength),max(100,min(3000,int(elo))))
  if game_id is not None:
   GAME_ELO[game_id]=normalized
- else:
-  # Preserve the legacy no-game call as the default for subsequent searches.
-  global CURRENT_ENGINE_ELO
+  return
+ with SHADOWBOT_LOCK:
+  if SHADOWBOT_PROCESS is None:
+   _start_shadowbot_engine()
+  supported={name.lower():name for name in SHADOWBOT_PROCESS.options}
+  settings={"UCI_LimitStrength":normalized[0],"UCI_Elo":normalized[1]}
+  configured={supported[k.lower()]:v for k,v in settings.items() if k.lower() in supported}
+  if len(configured)!=2:
+   raise RuntimeError("Shadowbot engine does not advertise both Elo picker UCI options")
+  SHADOWBOT_PROCESS.configure(configured)
   CURRENT_ENGINE_ELO=normalized
 
 def run_shadowbot(board,state):
