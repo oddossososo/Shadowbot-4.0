@@ -1,4 +1,5 @@
 #pragma once
+// Dynamic Playstyle Engine v1: bounded STAT controller.
 #include "movegen.hpp"
 #include <algorithm>
 #include <array>
