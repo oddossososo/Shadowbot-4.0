@@ -112,6 +112,41 @@ bool back_rank_mate_pressure(const sb::Position& p){
         const auto t=sb::type_of(pc);if(t==sb::QUEEN||t==sb::ROOK)return true;}
     return false;
 }
+
+// A rook moved sideways onto a file still blocked by its own pawn is usually
+// misplaced while the king and multiple minor pieces remain undeveloped.
+// Keep this deliberately small: concrete tactics and useful rook lifts win.
+int blocked_early_rook_penalty(const sb::Position& p,sb::Color side){
+    const int home_rank=side==sb::WHITE?0:7;
+    const int pawn_rank=side==sb::WHITE?1:6;
+    if(p.king_square(side)!=sb::make_square(4,home_rank))return 0;
+    int phase=0,undeveloped_minors=0;
+    bool blocked_rook=false;
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];
+        if(!pc||sb::color_of(pc)!=side)continue;
+        const auto type=sb::type_of(pc);
+        if(type==sb::KNIGHT||type==sb::BISHOP){
+            ++phase;
+            const int file=sb::file_of(sq);
+            const int home_file=type==sb::KNIGHT?(file==1||file==6?file:-1):(file==2||file==5?file:-1);
+            if(home_file>=0&&sb::rank_of(sq)==home_rank)++undeveloped_minors;
+        }else if(type==sb::ROOK){
+            phase+=2;
+            const int file=sb::file_of(sq);
+            if(sb::rank_of(sq)==home_rank&&file!=0&&file!=7){
+                const auto pawn=p.board[sb::make_square(file,pawn_rank)];
+                if(pawn&&sb::color_of(pawn)==side&&sb::type_of(pawn)==sb::PAWN)
+                    blocked_rook=true;
+            }
+        }else if(type==sb::QUEEN)phase+=4;
+    }
+    if(phase<16||undeveloped_minors<2||!blocked_rook)return 0;
+    return 12+8*std::min(3,undeveloped_minors-1);
+}
+}
+int opening_rook_development_penalty(const sb::Position& p,sb::Color side){
+    return blocked_early_rook_penalty(p,side);
 }
 bool opponent_has_mate_in_1(sb::Position position){return has_mate_in_one(position);}
 Engine::Engine(){resize_hash(64);new_game();}
@@ -156,6 +191,8 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     const int blend_weight=std::clamp(hybrid_hce_weight_,0,50);
     if(net_.loaded && (!hybrid_eval_enabled_ || blend_weight==0)){
         int score=nnue3::evaluate(net_,p,&acc);
+        score+=opening_rook_development_penalty(p,~p.side)-
+               opening_rook_development_penalty(p,p.side);
         if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
         return score;
     }
@@ -223,6 +260,8 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
         const int nnue=nnue3::evaluate(net_,p,&acc);
         score=(nnue*(100-blend_weight)+hce*blend_weight)/100;
     }
+    score+=opening_rook_development_penalty(p,~p.side)-
+           opening_rook_development_penalty(p,p.side);
     if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
     return score;
 }
