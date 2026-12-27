@@ -517,7 +517,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             consecutive_check_extensions_[ply+1]=gives_check
                 ? std::min<std::uint8_t>(2,static_cast<std::uint8_t>(prior_check_extensions+1))
                 : 0;
-            if(sb::type_of(before.board[m.from])==sb::PAWN){
+            if(sb::type_of(before->board[m.from])==sb::PAWN){
                 const int advance=relative_rank(mover,m.to);
                 if(advance==5||advance==6)++extension;
             }
