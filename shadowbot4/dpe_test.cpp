@@ -10,6 +10,8 @@ int main() {
         return 1;
     }
     const auto s=sb4::dpe::derive(p);
+    const auto reckless=sb4::dpe::derive(p,{},sb4::dpe::Mode::Reckless);
+    if(reckless.aggression<=s.aggression || reckless.risk_tolerance<=s.risk_tolerance) return 5;
     const int weights[]={s.aggression,s.risk_tolerance,s.tactical_urgency,s.defensive_caution,
         s.positional_pressure,s.king_safety,s.initiative,s.simplification,s.piece_activity,
         s.material_preservation};
