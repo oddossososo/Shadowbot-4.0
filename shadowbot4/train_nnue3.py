@@ -188,6 +188,46 @@ def _to_device(data, device):
     )
 
 
+def _select_training_device(device_name="auto"):
+    """Prefer a usable GPU; fall back to CPU when no GPU runtime is usable."""
+    if device_name != "auto":
+        requested = torch.device(device_name)
+        if requested.type == "cuda" and not torch.cuda.is_available():
+            print("Requested CUDA device is unavailable; falling back to CPU", flush=True)
+            return torch.device("cpu")
+        if requested.type == "mps" and not (
+            hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
+        ):
+            print("Requested MPS device is unavailable; falling back to CPU", flush=True)
+            return torch.device("cpu")
+        return requested
+
+    candidates = []
+    if torch.cuda.is_available():
+        candidates.append(("cuda", "CUDA"))
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        candidates.append(("mps", "Apple MPS"))
+
+    for device_type, label in candidates:
+        try:
+            # is_available() can be true even when driver/runtime initialization fails.
+            torch.empty(1, device=device_type)
+            if device_type == "cuda":
+                try:
+                    name = torch.cuda.get_device_name(0)
+                except Exception:
+                    name = label
+            else:
+                name = label
+            print(f"Using GPU: {name}", flush=True)
+            return torch.device(device_type)
+        except Exception as exc:
+            print(f"{label} initialization failed ({exc}); trying fallback", flush=True)
+
+    print("No usable GPU detected; using CPU", flush=True)
+    return torch.device("cpu")
+
+
 def train(train_data, valid_data, epochs, batch_size, seed, resume_checkpoint=None,
           replay_data=None, threads=0, device_name="auto", checkpoint_output=None,
           patience=5, min_delta=0.001, metrics_path=None):
@@ -197,12 +237,7 @@ def train(train_data, valid_data, epochs, batch_size, seed, resume_checkpoint=No
     np.random.seed(seed)
     if threads > 0:
         torch.set_num_threads(threads)
-    if device_name == "auto":
-        device = torch.device("cuda" if torch.cuda.is_available() else
-                              "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-                              else "cpu")
-    else:
-        device = torch.device(device_name)
+    device = _select_training_device(device_name)
     print(f"Training device: {device}; CPU threads={torch.get_num_threads()}", flush=True)
     ids, mirror_ids, y, sw, turns, buckets = _to_device(train_data, device)
     vi, vmi, vy, vs, vturns, vbuckets = _to_device(valid_data, device)
@@ -277,7 +312,7 @@ def train(train_data, valid_data, epochs, batch_size, seed, resume_checkpoint=No
                 batch_turns, batch_buckets = turns[chosen], buckets[chosen]
             batch_w = batch_w / batch_w.mean().clamp_min(1e-6)
             optimizer.zero_grad(set_to_none=True)
-            amp_enabled = device.type in ("cuda", "mps")
+            amp_enabled = device.type == "cuda"
             with torch.amp.autocast(device_type=device.type, enabled=amp_enabled):
                 pred = model(batch_ids, batch_turns, batch_buckets)
                 mirrored_pred = model(batch_mirror, batch_turns, batch_buckets)
