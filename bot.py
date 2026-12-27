@@ -38,11 +38,15 @@ def nnue_network_path():
  return next((path for path in candidates if path.is_file()),None)
 
 S=requests.Session();S.headers.update({"Authorization":f"Bearer {TOKEN}","User-Agent":"Shadowbot 3.0 chess bot","Accept":"application/x-ndjson"})
+# Each game worker owns its HTTP session; sharing one requests.Session across
+# the event listener and concurrent game streams can stall stream reads.
+HTTP_LOCAL=threading.local()
 LOG=logging.getLogger("shadowbot");ACTIVE=set();LOCK=threading.Lock()
 # UPDATED: per-game-thread move source avoids cross-talk between concurrent Lichess games.
 _MOVE_CHOICE = threading.local()
 def post(path, data=None):
- r=S.post(f"{API}{path}",data=data,timeout=20);r.raise_for_status();return r
+ session=getattr(HTTP_LOCAL,"session",S)
+ r=session.post(f"{API}{path}",data=data,timeout=20);r.raise_for_status();return r
 
 def prepare_book():
  # Extract only a .bin member from the configured archive; never extract paths
@@ -490,6 +494,9 @@ def chat_command(gid, username, message, board=None, ply=0, room="player", rated
             LOG.exception("Could not send chat command reply: game=%s command=%s", gid, command)
 
 def game(gid,botid):
+ # Keep every request for this game on a dedicated connection pool.
+ HTTP_LOCAL.session=requests.Session()
+ HTTP_LOCAL.session.headers.update(S.headers)
  with LOCK:
   if gid in ACTIVE:
    LOG.warning("Ignoring duplicate gameStart for %s",gid)
@@ -497,13 +504,14 @@ def game(gid,botid):
   ACTIVE.add(gid)
  try:
   LOG.info("Opening game stream: %s",gid)
-  with S.get(f"{API}/api/bot/game/stream/{gid}",stream=True,timeout=(20,90)) as r:
+  with HTTP_LOCAL.session.get(f"{API}/api/bot/game/stream/{gid}",stream=True,timeout=(20,45)) as r:
    r.raise_for_status()
    LOG.info("Game stream connected: game=%s HTTP=%s content-type=%s",
             gid,r.status_code,r.headers.get("Content-Type","unknown"))
    fen="startpos";color=None;last=-1;training_positions=[];hello_sent=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
    for e in iter_json_events(r,f"game {gid}"):
     event_type=e.get("type")
+    LOG.info("Game stream event received: game=%s type=%s",gid,event_type or "unknown")
     if event_type=="chatLine":
      chat=(e.get("room") or "player").lower()
      username=(e.get("username") or "").strip()
@@ -530,7 +538,9 @@ def game(gid,botid):
      # Maximum playing strength is the default for every opponent.
      # Lower Elo is an explicit opt-in through the in-game !elo command.
      initial_limit,initial_elo=elo_settings_for_game(rated)
+     LOG.info("Game setup: game=%s received gameFull; configuring engine",gid)
      configure_elo_picker(initial_limit,initial_elo,game_id=gid)
+     LOG.info("Game setup: game=%s engine configured",gid)
      if rated:
       welcome=RATED_ELO_REPLY
      else:
@@ -645,6 +655,11 @@ def game(gid,botid):
  finally:
   GAME_ELO.pop(gid,None)
   GAME_RATED.pop(gid,None)
+  session=getattr(HTTP_LOCAL,"session",None)
+  if session is not None:
+   try:session.close()
+   except Exception:pass
+   del HTTP_LOCAL.session
   with LOCK:ACTIVE.discard(gid)
 # UPDATED: Training ladder. Move to the next opponent only when the current
 # opponent explicitly declines; accepted games are handled by the normal game
