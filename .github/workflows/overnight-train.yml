@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: shadowbot4-snn3-training-${{ github.ref }}
@@ -107,6 +108,31 @@ jobs:
           assert not any(any(k in row for k in ("teacher", "teacher_cp", "stockfish_cp", "external_cp", "consensus_cp")) for row in rows), "external labels found"
           print(f"Validated {len(rows)} pure self-play position rows across {len({r['game_id'] for r in rows})} games.")
           PY
+
+      - name: Restore latest resumable SNN3 checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p training/artifacts
+          restored=0
+          while IFS= read -r previous_run; do
+            [[ -n "$previous_run" ]] || continue
+            rm -rf /tmp/snn3-previous-run
+            mkdir -p /tmp/snn3-previous-run
+            if gh run download "$previous_run" --name shadowbot4-snn3-training-results --dir /tmp/snn3-previous-run 2>/dev/null; then
+              checkpoint="$(find /tmp/snn3-previous-run -type f -name shadowbot4-sbnnue3.pt -print -quit)"
+              if [[ -n "$checkpoint" && -s "$checkpoint" ]]; then
+                cp "$checkpoint" training/artifacts/shadowbot4-sbnnue3.pt
+                echo "Restored resumable SNN3 checkpoint from workflow run $previous_run."
+                restored=1
+                break
+              fi
+            fi
+          done < <(gh run list --workflow overnight-train.yml --branch main --limit 20 --json databaseId --jq '[.[] | select((.databaseId | tostring) != env.GITHUB_RUN_ID) | .databaseId] | .[]')
+          if [[ "$restored" -eq 0 ]]; then
+            echo "No previous SNN3 .pt artifact found; using the current champion or fresh initialization."
+          fi
 
       - name: Train SNN3 with resume, early stopping and 70/30 replay batches
         env:
