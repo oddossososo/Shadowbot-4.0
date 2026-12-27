@@ -14,7 +14,7 @@ The SNN3 feature transformer uses 768 piece-square inputs across 32 king buckets
 
 ## Search and UCI
 
-Search includes iterative deepening, alpha-beta/PVS, quiescence, transposition-table move ordering, capture ordering, killer/history heuristics, late-move reductions and selective pruning. The current UCI build advertises Threads=1; Lazy SMP and multi-threaded search are not implemented.
+Search includes iterative deepening, alpha-beta/PVS, quiescence, transposition-table move ordering, capture ordering, killer/history heuristics, late-move reductions and selective pruning. The Decision Integrity layer dynamically detects a clear root-side advantage and disables selective pruning on the opponent's turns, preserving more of their quiet counterplay options instead of treating a winning evaluation as a guaranteed win. The mode is recalculated from each completed iteration and does not lock the engine into a previous plan. The current UCI build advertises Threads=1; Lazy SMP and multi-threaded search are not implemented.
 
 Build a Release engine:
 
