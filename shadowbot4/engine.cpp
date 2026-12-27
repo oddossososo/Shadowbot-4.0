@@ -370,6 +370,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     sb::MoveList moves;sb::generate_legal(p,moves);if(moves.empty())return check?-MATE+ply:0;
     std::array<int,256> scores{};for(int i=0;i<moves.size();++i)scores[i]=move_score(p,moves[i],ttmove,ply,previous);
     int best=-INF;sb::Move bestmove=sb::Move::NO_MOVE;int searched=0;
+    std::array<sb::Move,256> failed_quiets{};int failed_quiet_count=0;
     for(int i=0;i<moves.size();++i){
         int pick=i;for(int j=i+1;j<moves.size();++j)if(scores[j]>scores[pick])pick=j;
         std::swap(scores[i],scores[pick]);std::swap(moves[i],moves[pick]);const auto m=moves[i];
@@ -430,8 +431,9 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             int reduction=(depth>=3&&searched>=3&&quiet&&!check)?std::min(3,1+int(std::log2(depth)*std::log2(searched+1)/2.0)):0;
             if(pv&&reduction>0)--reduction;
             if(gives_check)reduction=0;
-            if(move_history>2048&&reduction>0)--reduction;
-            else if(move_history< -2048)++reduction;
+            // Let proven-good quiet moves retain depth; reduce historically poor ones earlier.
+            if(move_history>1024&&reduction>0)--reduction;
+            else if(move_history< -1024)++reduction;
             reduction=std::clamp(reduction,0,std::min(3,d-1));
             score=-search_node(p,child_acc,d-reduction,-alpha-1,-alpha,ply+1,false,m);
             if(score>alpha&&reduction)score=-search_node(p,child_acc,d,-alpha-1,-alpha,ply+1,false,m);
@@ -440,14 +442,27 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         p.unmake_move(st);if(stop_.load())return alpha;++searched;
         if(score>best){best=score;bestmove=m;}
         if(ply==0&&excluded.from<0)root_scores_.push_back({m,score});
-        if(score>alpha){
+        const bool raised_alpha=score>alpha;
+        if(raised_alpha){
             alpha=score;
-            if(quiet&&ply<MAX_PLY)update_history_score(history_[mover][m.from][m.to],depth*depth);
+            if(quiet&&ply<MAX_PLY)update_history_score(history_[mover][m.from][m.to],depth*depth*2);
+        }else if(quiet&&ply<MAX_PLY){
+            // A quiet move that cannot improve alpha receives a bounded penalty.
+            update_history_score(history_[mover][m.from][m.to],-(depth*depth));
+            if(previous.from>=0&&previous.to>=0)
+                update_history_score(continuation_[previous.to][m.to],-(depth*depth));
         }
         if(alpha>=beta){
             if(quiet&&ply<MAX_PLY){
                 if(m!=killers_[ply][0]){killers_[ply][1]=killers_[ply][0];killers_[ply][0]=m;}
-                update_history_score(history_[mover][m.from][m.to],depth*depth*2);
+                // A quiet move that failed before this cutoff move was less useful.
+                // Penalize it so future iterations search the cutoff move earlier.
+                for(int q=0;q<failed_quiet_count;++q){
+                    const auto& failed=failed_quiets[q];
+                    update_history_score(history_[mover][failed.from][failed.to],-depth*depth);
+                    if(previous.from>=0&&previous.to>=0)
+                        update_history_score(continuation_[previous.to][failed.to],-depth*depth);
+                }
                 if(previous.from>=0&&previous.to>=0){
                     countermove_[previous.from][previous.to]=m;
                     update_history_score(continuation_[previous.to][m.to],depth*depth*2);
@@ -455,6 +470,10 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             }
             break;
         }
+        // Only alpha-improving quiets are deferred for the cutoff malus above;
+        // non-improving quiets were already penalized exactly once.
+        if(quiet&&raised_alpha&&failed_quiet_count<static_cast<int>(failed_quiets.size()))
+            failed_quiets[failed_quiet_count++]=m;
     }
     if(searched==0&&best==-INF)return static_eval;
     const std::uint8_t flag=best<=original_alpha?1:(best>=beta?2:0);
@@ -553,6 +572,35 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
             const auto& pick=pool[cands[dist(rng)]];
             result.best=pick.first;
             result.score=pick.second;
+        }
+    }
+
+    // Reinforce the move actually returned to the GUI, not every candidate
+    // considered during root search. Only use completed-search root scores:
+    // fallback one-ply estimates are too noisy to label a move good or bad.
+    if(result.best.from>=0&&!completed_root_scores.empty()){
+        const auto played=std::find_if(completed_root_scores.begin(),completed_root_scores.end(),
+            [&](const auto& item){return item.first==result.best;});
+        if(played!=completed_root_scores.end()){
+            int best_completed=-INF;
+            for(const auto& item:completed_root_scores)
+                if(!move_allows_mate_in_one(root,item.first))
+                    best_completed=std::max(best_completed,item.second);
+            if(best_completed>-INF){
+                const int loss=std::max(0,best_completed-played->second);
+                const int depth_bonus=std::clamp(result.depth*result.depth,1,256);
+                if(loss<=25){
+                    // A move close to the best completed root choice was
+                    // actually selected: give it a modest extra confirmation reward.
+                    update_history_score(history_[root.side][result.best.from][result.best.to],
+                                         std::min(512,depth_bonus*2));
+                }else if(loss>=120){
+                    // A deliberately weaker move (e.g. strength-limited play)
+                    // gets an extra bounded penalty proportional to its score loss.
+                    const int penalty=std::min(768,depth_bonus*(1+std::min(2,loss/200)));
+                    update_history_score(history_[root.side][result.best.from][result.best.to],-penalty);
+                }
+            }
         }
     }
     result.nodes=nodes_;result.seldepth=seldepth_;

@@ -501,7 +501,7 @@ def game(gid,botid):
    r.raise_for_status()
    LOG.info("Game stream connected: game=%s HTTP=%s content-type=%s",
             gid,r.status_code,r.headers.get("Content-Type","unknown"))
-   fen="startpos";color=None;last=-1;training_positions=[];hello_sent=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
+   fen="startpos";color=None;last=-1;training_positions=[];pending_learning=[];hello_sent=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
    for e in iter_json_events(r,f"game {gid}"):
     event_type=e.get("type")
     if event_type=="chatLine":
@@ -547,6 +547,21 @@ def game(gid,botid):
      st=e
     else:
      continue
+    # Only learn from moves that appear in a later authoritative Lichess state.
+    # Each pending item is (zero-based ply index, pre-move FEN, UCI move).
+    state_moves=(st.get("moves") or "").split()
+    still_pending=[]
+    for pending_ply,pending_fen,pending_uci in pending_learning:
+     if len(state_moves)>pending_ply:
+      observed=state_moves[pending_ply]
+      if observed==pending_uci:
+       training_positions.append((pending_fen,pending_uci))
+       LOG.info("Confirmed played move for learning: game=%s ply=%d move=%s",gid,pending_ply,pending_uci)
+      else:
+       LOG.warning("Discarding unconfirmed move feedback: game=%s ply=%d expected=%s observed=%s",gid,pending_ply,pending_uci,observed)
+     else:
+      still_pending.append((pending_ply,pending_fen,pending_uci))
+    pending_learning=still_pending
     if st.get("status") not in (None,"started"):
      LOG.info("Game ended: game=%s status=%s",gid,st.get("status"))
      winner=st.get("winner")
@@ -622,9 +637,9 @@ def game(gid,botid):
      LOG.info("Move submitted: game=%s move=%s",gid,m.uci())
      source = getattr(_MOVE_CHOICE, "source", "search")
      if source in ("search", "tablebase", "experience"):
-      # UPDATED: Record the engine-selected position without running two
-      # additional depth-limited analyses on the live game critical path.
-      training_positions.append((b.fen(),m.uci()))
+      # Queue feedback only; the next Lichess state must confirm this exact move.
+      pending_learning.append((n,b.fen(),m.uci()))
+      LOG.info("Queued move feedback pending Lichess confirmation: game=%s ply=%d move=%s",gid,n,m.uci())
      else:
       LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
      # UPDATED: Send the welcome after the first move, when Lichess chat is ready.
