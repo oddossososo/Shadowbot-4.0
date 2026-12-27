@@ -349,7 +349,10 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     if(moves.empty())return check?-MATE+ply:0;
     const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
-    const auto style=dpe::derive(p,{},static_cast<dpe::Mode>(playstyle_),stand);
+    const auto tactical_profile=dpi::analyze(p,stand,0,opponent_model_.profile());
+    const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
+        ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
+    const auto style=dpe::derive(p,opponent_model_.profile(),active_mode,stand);
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
@@ -410,7 +413,10 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
-    const auto style=dpe::derive(p,{},static_cast<dpe::Mode>(playstyle_),static_eval);
+    const auto tactical_profile=dpi::analyze(p,static_eval,0,opponent_model_.profile());
+    const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
+        ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
+    const auto style=dpe::derive(p,opponent_model_.profile(),active_mode,static_eval);
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
@@ -582,7 +588,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         timed_=true;soft_timed_=true;search_start_=std::chrono::steady_clock::now();
         deadline_=search_start_+std::chrono::milliseconds(budget);
         normal_soft_budget_ms_=std::max(1,budget/2);
-        const int initial_soft=limits.out_of_book?std::min(budget,normal_soft_budget_ms_*3/2):normal_soft_budget_ms_;
+        const int dpi_soft_budget=std::clamp(normal_soft_budget_ms_*intelligence.time_multiplier/1000,normal_soft_budget_ms_,budget);\n        const int initial_soft=limits.out_of_book?std::min(budget,dpi_soft_budget*3/2):dpi_soft_budget;
         soft_deadline_=search_start_+std::chrono::milliseconds(initial_soft);
     } else { soft_timed_=false;normal_soft_budget_ms_=0; }
     SearchResult result;sb::MoveList legal;sb::generate_legal(root,legal);if(legal.empty())return result;result.best=legal[0];
@@ -636,7 +642,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     int previous_score=0;
     sb::Move previous_iteration_best=result.best;
     std::vector<std::pair<sb::Move,int>> completed_root_scores;
-    const int requested_depth=std::clamp(limits.depth+(result.critical?1:0),1,MAX_PLY-2);
+    const int requested_depth=std::clamp(limits.depth+((result.critical||intelligence.depth_extension>0)?1:0),1,MAX_PLY-2);
     for(int d=1;d<=requested_depth;++d){
         int alpha=d>1?std::max(-INF,previous_score-35):-INF;
         int beta=d>1?std::min(INF,previous_score+35):INF;
