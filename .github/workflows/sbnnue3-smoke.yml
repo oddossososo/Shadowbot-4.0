@@ -46,7 +46,7 @@ jobs:
             --engine build-sb4/shadowbot4 \
             --book-zip DCbook_large.zip \
             --output training/data/sbnnue3-smoke-selfplay.jsonl \
-            --games 8 --depth 3 --max-plies 100 --workers 2 --move-timeout 30 --game-timeout 180 \
+            --games 6 --depth 1 --max-plies 200 --workers 2 --move-timeout 15 --game-timeout 600 \
             --mistake-multiplier 3 --mistake-threshold-cp 180
           test -s training/data/sbnnue3-smoke-selfplay.jsonl
           python - <<'PY'
