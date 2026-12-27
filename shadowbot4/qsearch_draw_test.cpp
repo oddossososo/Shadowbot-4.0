@@ -8,6 +8,11 @@ struct EngineTestAccess {
         nnue3::Accumulator accumulator{};
         return engine.quiescence(position, accumulator, -INF, INF, 0, 0);
     }
+    static int qsearch_repeated_root(Engine& engine, sb::Position& position) {
+        engine.repetition_history_={position.key,position.key};
+        nnue3::Accumulator accumulator{};
+        return engine.quiescence(position, accumulator, -INF, INF, 0, 0);
+    }
 };
 }
 
@@ -40,5 +45,19 @@ int main() {
         return 4;
     }
     std::cout << "quiescence stalemate correctly scored as draw\n";
+
+    sb::Position start;
+    if (!start.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")) {
+        std::cerr << "failed to load repetition fixture\n";
+        return 5;
+    }
+    sb4::Engine repetition_engine;
+    const int repeated_score = sb4::EngineTestAccess::qsearch_repeated_root(repetition_engine, start);
+    if (repeated_score != 0) {
+        std::cerr << "quiescence failed to score a threefold repetition as a draw: "
+                  << repeated_score << "\n";
+        return 6;
+    }
+    std::cout << "quiescence repetition correctly scored as draw\n";
     return 0;
 }
