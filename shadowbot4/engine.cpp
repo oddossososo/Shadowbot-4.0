@@ -349,7 +349,7 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     if(moves.empty())return check?-MATE+ply:0;
     const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
-    const auto tactical_profile=dpi::analyze(p,stand,0,opponent_model_.profile());
+    const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
     auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,stand);
@@ -419,7 +419,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
-    const auto tactical_profile=dpi::analyze(p,static_eval,0,opponent_model_.profile());
+    const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
     auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,static_eval);
@@ -608,6 +608,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     const int root_static_eval=evaluate(root,root_acc);
     const auto intelligence=dpi::analyze(root,root_static_eval,0,opponent_model_.profile());
+    root_intelligence_=intelligence;
     result.critical=critical_position(root,legal)||intelligence.criticality>=65;
     if(soft_timed_){
         const int dpi_soft_budget=std::clamp(normal_soft_budget_ms_*intelligence.time_multiplier/1000,normal_soft_budget_ms_,budget);
