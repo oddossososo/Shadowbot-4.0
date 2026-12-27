@@ -49,6 +49,7 @@ public:
     void stop() noexcept { stop_.store(true,std::memory_order_relaxed); }
     bool set_eval_file(const std::string& path);
     void set_hybrid_eval(bool enabled,int hce_weight_percent);
+    void set_playstyle(int mode) noexcept { playstyle_=std::clamp(mode,0,1); }
     void set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor);
     const std::string& eval_file() const noexcept { return eval_file_; }
     bool nnue_loaded() const noexcept { return net_.loaded; }
@@ -75,6 +76,7 @@ private:
     std::array<std::uint8_t,MAX_PLY> consecutive_check_extensions_{};
     int seldepth_=0;
     bool emergency_mode_=false;
+    int playstyle_=0; // 0=Balanced+, 1=Reckless
     // When ahead, search the opponent's replies without selective pruning.
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};
