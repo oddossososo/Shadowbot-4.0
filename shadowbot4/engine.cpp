@@ -398,7 +398,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
-    if(!emergency_mode_&&!protect_opponent_counterplay&&excluded.from<0&&!pv&&!check&&ttmove.from<0&&
+    if(!emergency_mode_&&!protect_opponent_counterplay&&excluded.from<0&&!pv&&!check&&ttmove.from<0&&depth<=2&&
        static_eval+180*depth<=alpha){
         const int razor=quiescence(p,acc,alpha,beta,ply);
         if(razor<=alpha)return razor;
