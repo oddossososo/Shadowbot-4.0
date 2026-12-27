@@ -352,7 +352,13 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     const auto tactical_profile=dpi::analyze(p,stand,0,opponent_model_.profile());
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
-    const auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,stand);
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,stand);
+    style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
+    style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
+    style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
+    style.simplification=dpe::clamp_weight(style.simplification+(tactical_profile.plan==dpi::Plan::Simplify?10:0));
+    style.positional_pressure=dpe::clamp_weight(style.positional_pressure+(tactical_profile.plan==dpi::Plan::CreatePassedPawn||tactical_profile.plan==dpi::Plan::ImproveWorstPiece?8:0));
+    style.piece_activity=dpe::clamp_weight(style.piece_activity+(tactical_profile.phase==dpi::Phase::Opening?8:0));
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
@@ -416,7 +422,13 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     const auto tactical_profile=dpi::analyze(p,static_eval,0,opponent_model_.profile());
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
-    const auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,static_eval);
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,static_eval);
+    style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
+    style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
+    style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
+    style.simplification=dpe::clamp_weight(style.simplification+(tactical_profile.plan==dpi::Plan::Simplify?10:0));
+    style.positional_pressure=dpe::clamp_weight(style.positional_pressure+(tactical_profile.plan==dpi::Plan::CreatePassedPawn||tactical_profile.plan==dpi::Plan::ImproveWorstPiece?8:0));
+    style.piece_activity=dpe::clamp_weight(style.piece_activity+(tactical_profile.phase==dpi::Phase::Opening?8:0));
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
