@@ -36,6 +36,7 @@ bool uci_out_of_book = false;
 int uci_elo = 3000;
 bool hybrid_eval_enabled = false;
 int hybrid_hce_weight = 25;
+int rfp_margin = 105, probcut_margin = 120, singular_margin = 2, lmr_base = 1, lmr_divisor = 2;
 
 void apply_strength(sb4::Limits& l) {
     if (!uci_limit_strength)
@@ -357,6 +358,11 @@ int main() {
                 << "option name HybridHCEWeight type spin default 25 min 0 max 50\n"
                 << "option name Hash type spin default 64 min 1 max 2048\n"
                 << "option name Threads type spin default 1 min 1 max 1\n"
+                << "option name RFPMargin type spin default 105 min 25 max 300\n"
+                << "option name ProbCutMargin type spin default 120 min 50 max 400\n"
+                << "option name SingularMargin type spin default 2 min 0 max 10\n"
+                << "option name LMRBase type spin default 1 min 0 max 4\n"
+                << "option name LMRDivisor type spin default 2 min 1 max 8\n"
                 << "option name Move Overhead type spin default 50 min 0 max 5000\n"
                 << "option name OutOfBook type check default false\n";
 
@@ -420,6 +426,21 @@ int main() {
                         std::cout
                             << "info string Threads fixed at 1 (single-thread build)"
                             << std::endl;
+                    }
+
+                    else if (name == "RFPMargin" || name == "ProbCutMargin" ||
+                             name == "SingularMargin" || name == "LMRBase" ||
+                             name == "LMRDivisor") {
+                        engine.stop();
+                        join_worker();
+                        const int parsed = std::stoi(value);
+                        if (name == "RFPMargin") rfp_margin = std::clamp(parsed,25,300);
+                        else if (name == "ProbCutMargin") probcut_margin = std::clamp(parsed,50,400);
+                        else if (name == "SingularMargin") singular_margin = std::clamp(parsed,0,10);
+                        else if (name == "LMRBase") lmr_base = std::clamp(parsed,0,4);
+                        else lmr_divisor = std::clamp(parsed,1,8);
+                        engine.set_search_tuning(rfp_margin,probcut_margin,singular_margin,lmr_base,lmr_divisor);
+                        std::cout << "info string " << name << " updated" << std::endl;
                     }
 
                     else if (name == "Move Overhead") {
