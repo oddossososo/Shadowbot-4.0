@@ -574,6 +574,35 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
             result.score=pick.second;
         }
     }
+
+    // Reinforce the move actually returned to the GUI, not every candidate
+    // considered during root search. Only use completed-search root scores:
+    // fallback one-ply estimates are too noisy to label a move good or bad.
+    if(result.best.from>=0&&!completed_root_scores.empty()){
+        const auto played=std::find_if(completed_root_scores.begin(),completed_root_scores.end(),
+            [&](const auto& item){return item.first==result.best;});
+        if(played!=completed_root_scores.end()){
+            int best_completed=-INF;
+            for(const auto& item:completed_root_scores)
+                if(!move_allows_mate_in_one(root,item.first))
+                    best_completed=std::max(best_completed,item.second);
+            if(best_completed>-INF){
+                const int loss=std::max(0,best_completed-played->second);
+                const int depth_bonus=std::clamp(result.depth*result.depth,1,256);
+                if(loss<=25){
+                    // A move close to the best completed root choice was
+                    // actually selected: give it a modest extra confirmation reward.
+                    update_history_score(history_[root.side][result.best.from][result.best.to],
+                                         std::min(512,depth_bonus*2));
+                }else if(loss>=120){
+                    // A deliberately weaker move (e.g. strength-limited play)
+                    // gets an extra bounded penalty proportional to its score loss.
+                    const int penalty=std::min(768,depth_bonus*(1+std::min(2,loss/200)));
+                    update_history_score(history_[root.side][result.best.from][result.best.to],-penalty);
+                }
+            }
+        }
+    }
     result.nodes=nodes_;result.seldepth=seldepth_;
     return result;
 }
