@@ -4,6 +4,7 @@ static_assert(sizeof(void*) == 8, "64-bit build required");
 #error "Shadowbot 4.0 Release targets x86_64 only"
 #endif
 #include "movegen.hpp"
+#include "dpi.hpp"
 #include "nnue3.hpp"
 #include <algorithm>
 #include <array>
@@ -50,6 +51,8 @@ public:
     bool set_eval_file(const std::string& path);
     void set_hybrid_eval(bool enabled,int hce_weight_percent);
     void set_playstyle(int mode) noexcept { playstyle_=std::clamp(mode,0,1); }
+    void observe_opponent_move(const sb::Position& before,const sb::Move& move) noexcept { opponent_model_.observe(before,move); }
+    void reset_opponent_model() noexcept { opponent_model_.reset(); }
     void set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor);
     const std::string& eval_file() const noexcept { return eval_file_; }
     bool nnue_loaded() const noexcept { return net_.loaded; }
@@ -77,6 +80,7 @@ private:
     int seldepth_=0;
     bool emergency_mode_=false;
     int playstyle_=0; // 0=Balanced+, 1=Reckless
+    dpi::OpponentModel opponent_model_{};
     // When ahead, search the opponent's replies without selective pruning.
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};

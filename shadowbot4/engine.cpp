@@ -349,7 +349,16 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     if(moves.empty())return check?-MATE+ply:0;
     const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
-    const auto style=dpe::derive(p,{},static_cast<dpe::Mode>(playstyle_),stand);
+    const auto tactical_profile=dpi::analyze(p,stand,0,opponent_model_.profile());
+    const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
+        ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,stand);
+    style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
+    style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
+    style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
+    style.simplification=dpe::clamp_weight(style.simplification+(tactical_profile.plan==dpi::Plan::Simplify?10:0));
+    style.positional_pressure=dpe::clamp_weight(style.positional_pressure+(tactical_profile.plan==dpi::Plan::CreatePassedPawn||tactical_profile.plan==dpi::Plan::ImproveWorstPiece?8:0));
+    style.piece_activity=dpe::clamp_weight(style.piece_activity+(tactical_profile.phase==dpi::Phase::Opening?8:0));
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
@@ -410,7 +419,16 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
-    const auto style=dpe::derive(p,{},static_cast<dpe::Mode>(playstyle_),static_eval);
+    const auto tactical_profile=dpi::analyze(p,static_eval,0,opponent_model_.profile());
+    const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
+        ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,static_eval);
+    style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
+    style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
+    style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
+    style.simplification=dpe::clamp_weight(style.simplification+(tactical_profile.plan==dpi::Plan::Simplify?10:0));
+    style.positional_pressure=dpe::clamp_weight(style.positional_pressure+(tactical_profile.plan==dpi::Plan::CreatePassedPawn||tactical_profile.plan==dpi::Plan::ImproveWorstPiece?8:0));
+    style.piece_activity=dpe::clamp_weight(style.piece_activity+(tactical_profile.phase==dpi::Phase::Opening?8:0));
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
@@ -589,7 +607,13 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     const int root_static_eval=evaluate(root,root_acc);
-    result.critical=critical_position(root,legal);
+    const auto intelligence=dpi::analyze(root,root_static_eval,0,opponent_model_.profile());
+    result.critical=critical_position(root,legal)||intelligence.criticality>=65;
+    if(soft_timed_){
+        const int dpi_soft_budget=std::clamp(normal_soft_budget_ms_*intelligence.time_multiplier/1000,normal_soft_budget_ms_,budget);
+        const int adjusted_soft=limits.out_of_book?std::min(budget,dpi_soft_budget*3/2):dpi_soft_budget;
+        soft_deadline_=std::min(deadline_,search_start_+std::chrono::milliseconds(adjusted_soft));
+    }
     result.emergency=emergency_position(root,legal,root_static_eval);
     // Start conservatively if the static root evaluation already shows a clear edge.
     result.winning_guard=false;
@@ -636,7 +660,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     int previous_score=0;
     sb::Move previous_iteration_best=result.best;
     std::vector<std::pair<sb::Move,int>> completed_root_scores;
-    const int requested_depth=std::clamp(limits.depth+(result.critical?1:0),1,MAX_PLY-2);
+    const int requested_depth=std::clamp(limits.depth+((result.critical||intelligence.depth_extension>0)?1:0),1,MAX_PLY-2);
     for(int d=1;d<=requested_depth;++d){
         int alpha=d>1?std::max(-INF,previous_score-35):-INF;
         int beta=d>1?std::min(INF,previous_score+35):INF;

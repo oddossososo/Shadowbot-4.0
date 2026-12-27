@@ -176,6 +176,7 @@ void start_position(const std::vector<std::string>& t) {
 
     game_history.clear();
     game_history.push_back(board.key);
+    std::vector<std::pair<sb::Position,sb::Move>> move_observations;
 
     if (i < t.size() && t[i] == "moves") {
         ++i;
@@ -190,6 +191,7 @@ void start_position(const std::vector<std::string>& t) {
                 break;
             }
 
+            const sb::Position before=board;
             sb::StateInfo st;
 
             if (board.make_move(
@@ -200,9 +202,19 @@ void start_position(const std::vector<std::string>& t) {
                     m.ep,
                     m.castle
                 )) {
+                move_observations.push_back({before,m});
                 game_history.push_back(board.key);
             }
         }
+    }
+
+    // The side to move is Shadowbot's side. Rebuild the opponent model from
+    // the supplied game history so repeated UCI position commands don't
+    // double-count observations.
+    engine.reset_opponent_model();
+    for (const auto& observation : move_observations) {
+        if (observation.first.side != board.side)
+            engine.observe_opponent_move(observation.first,observation.second);
     }
 }
 
