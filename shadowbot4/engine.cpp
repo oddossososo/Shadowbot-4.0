@@ -600,7 +600,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         timed_=true;soft_timed_=true;search_start_=std::chrono::steady_clock::now();
         deadline_=search_start_+std::chrono::milliseconds(budget);
         normal_soft_budget_ms_=std::max(1,budget/2);
-        const int dpi_soft_budget=std::clamp(normal_soft_budget_ms_*intelligence.time_multiplier/1000,normal_soft_budget_ms_,budget);\n        const int initial_soft=limits.out_of_book?std::min(budget,dpi_soft_budget*3/2):dpi_soft_budget;
+        const int initial_soft=limits.out_of_book?std::min(budget,normal_soft_budget_ms_*3/2):normal_soft_budget_ms_;
         soft_deadline_=search_start_+std::chrono::milliseconds(initial_soft);
     } else { soft_timed_=false;normal_soft_budget_ms_=0; }
     SearchResult result;sb::MoveList legal;sb::generate_legal(root,legal);if(legal.empty())return result;result.best=legal[0];
