@@ -119,7 +119,7 @@ bool check_early_rook_development_penalty(){
     }
     sb::Position developed;
     developed.set_fen(opening);
-    if(!play(developed,"c1f4")||
+    if(!play(developed,"f1c4")||
        sb4::opening_rook_development_penalty(developed,sb::WHITE)!=0){
         std::cerr<<"Penalty should disappear once the minor pieces are developed\\n";return false;
     }
