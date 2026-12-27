@@ -32,7 +32,13 @@ struct Limits {
     int strength_tolerance_cp=0;
     std::vector<std::uint64_t> repetition_keys{};
 };
-struct SearchResult { sb::Move best=sb::Move::NO_MOVE; int score=0, depth=0, seldepth=0; std::uint64_t nodes=0; };
+struct SearchResult {
+    sb::Move best=sb::Move::NO_MOVE, only_survival_move=sb::Move::NO_MOVE;
+    int score=0, depth=0, seldepth=0;
+    std::uint64_t nodes=0;
+    int survival_moves=0, forced_loss_moves=0, survival_unknown=0;
+    bool critical=false, emergency=false, only_survival_move_verified=false, only_survival_move_forced=false;
+};
 class Engine {
 public:
     Engine();
@@ -64,6 +70,7 @@ private:
     // Bound consecutive checking-move extensions on each search path.
     std::array<std::uint8_t,MAX_PLY> consecutive_check_extensions_{};
     int seldepth_=0;
+    bool emergency_mode_=false;
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};
     std::string eval_file_;

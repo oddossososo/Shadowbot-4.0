@@ -275,6 +275,16 @@ void go(const std::vector<std::string>& t) {
         }
 
         std::cout
+            << "info string moves_without_proven_forced_mate " << r.survival_moves
+            << " forced_mate_moves " << r.forced_loss_moves
+            << " unverified_moves " << r.survival_unknown
+            << " proof_horizon_plies 5"
+            << (r.only_survival_move_verified
+                ? " only_survival_move " + sb::move_to_uci(r.only_survival_move)
+                : "")
+            << std::endl;
+
+        std::cout
             << "info depth " << r.depth
             << " seldepth " << r.seldepth
             << " score cp " << r.score
