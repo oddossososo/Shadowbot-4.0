@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lichess controller with a layered, legality-first move-selection pipeline."""
 import json,logging,math,os,shutil,subprocess,threading,time,zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import chess, chess.engine, chess.polyglot, requests
 from tablebase import get_online_tablebase_move
@@ -42,6 +43,9 @@ S=requests.Session();S.headers.update({"Authorization":f"Bearer {TOKEN}","User-A
 # the event listener and concurrent game streams can stall stream reads.
 HTTP_LOCAL=threading.local()
 LOG=logging.getLogger("shadowbot");ACTIVE=set();LOCK=threading.Lock()
+# Keep game streams below Lichess per-IP concurrency limits.
+GAME_EXECUTOR=ThreadPoolExecutor(max_workers=7,thread_name_prefix="shadowbot-game")
+SCHEDULED_GAMES=set()
 # UPDATED: per-game-thread move source avoids cross-talk between concurrent Lichess games.
 _MOVE_CHOICE = threading.local()
 def post(path, data=None):
@@ -500,6 +504,24 @@ def chat_command(gid, username, message, board=None, ply=0, room="player", rated
         except Exception:
             LOG.exception("Could not send chat command reply: game=%s command=%s", gid, command)
 
+def _run_game_job(gid,botid):
+ try:
+  game(gid,botid)
+ finally:
+  with LOCK:SCHEDULED_GAMES.discard(gid)
+
+def schedule_game(gid,botid):
+ with LOCK:
+  if gid in SCHEDULED_GAMES:
+   LOG.warning("Ignoring duplicate queued gameStart for %s",gid)
+   return
+  SCHEDULED_GAMES.add(gid)
+ try:
+  GAME_EXECUTOR.submit(_run_game_job,gid,botid)
+ except Exception:
+  with LOCK:SCHEDULED_GAMES.discard(gid)
+  raise
+
 def game(gid,botid):
  # Keep every request for this game on a dedicated connection pool.
  HTTP_LOCAL.session=requests.Session()
@@ -515,7 +537,7 @@ def game(gid,botid):
    r.raise_for_status()
    LOG.info("Game stream connected: game=%s HTTP=%s content-type=%s",
             gid,r.status_code,r.headers.get("Content-Type","unknown"))
-   fen="startpos";color=None;last=-1;training_positions=[];hello_sent=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
+   fen="startpos";color=None;last=-1;training_positions=[];hello_attempted=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
    for e in iter_json_events(r,f"game {gid}"):
     event_type=e.get("type")
     LOG.info("Game stream event received: game=%s type=%s",gid,event_type or "unknown")
@@ -553,11 +575,13 @@ def game(gid,botid):
      else:
       welcome="Shadowbot is playing at maximum strength by default. In Casual games, type !elo 100-3000 anytime to lower its strength, or !elo max for full power."
      active_elo="maximum strength"
-     try:
-      post(f"/api/bot/game/{gid}/chat",data={"room":"player","text":welcome})
-      hello_sent=True
-     except Exception:
-      LOG.exception("Could not send Elo picker welcome: game=%s",gid)
+     if not hello_attempted:
+      hello_attempted=True
+      try:
+       post(f"/api/bot/game/{gid}/chat",data={"room":"player","text":welcome})
+       LOG.info("Sent game-start greeting: game=%s",gid)
+      except Exception:
+       LOG.exception("Could not send game-start greeting: game=%s",gid)
      LOG.info("Game ready: game=%s bot_color=%s opponent=%s elo=%s",
               gid,"white" if color==chess.WHITE else "black",opponent_name,active_elo)
     elif event_type=="gameState":
@@ -644,16 +668,6 @@ def game(gid,botid):
       training_positions.append((b.fen(),m.uci()))
      else:
       LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
-     # UPDATED: Send the welcome after the first move, when Lichess chat is ready.
-     if not hello_sent:
-      try:
-       post(f"/api/bot/game/{gid}/chat", data={
-        "room": "player", "text": "Hello! I'm Shadowbot 3.0. Good luck and have fun! ♟️"
-       })
-       hello_sent=True
-       LOG.info("Sent first-move welcome: game=%s",gid)
-      except Exception:
-       LOG.exception("Could not send first-move welcome: game=%s",gid)
     except Exception:
      LOG.exception("Move failed: game=%s ply=%d",gid,n)
      break
@@ -826,6 +840,7 @@ def main():
  # PRIORITY: connect the live Lichess event stream before starting optional workers.
  # This makes challenge scheduling and self-play strictly secondary to bot availability.
  retry_delay=2
+ rate_limit_streak=0
  background_workers_started=False
  LOG.info("Lichess authentication OK: account=%s title=BOT; prioritising live event listener; engine=Shadowbot C++ with Fathom; Rebel book=%s; local Syzygy=%s (5 pieces); remote API up to %d pieces",
           a.get("username",bid),BOOK,SYZYGY_PATH,SYZYGY_MAX_PIECES)
@@ -848,7 +863,9 @@ def main():
      background_workers_started=True
     for e in iter_json_events(stream,"event"):
      event_count+=1
-     retry_delay=2
+     if time.monotonic()-stream_started>=300:
+      retry_delay=2
+      rate_limit_streak=0
      k=e.get("type")
      if k=="challenge":
       c=e.get("challenge",{});cid=c.get("id");tc=c.get("timeControl") or {}
@@ -866,15 +883,37 @@ def main():
       gid=(e.get("game") or {}).get("id")
       if gid:
        LOG.info("Game started: %s",gid)
-       threading.Thread(target=game,args=(gid,bid),daemon=True).start()
+       schedule_game(gid,bid)
     # A clean EOF is still a disconnect. Back off instead of immediately
     # reopening the event stream and creating a rapid reconnect loop.
-    LOG.warning("Lichess event stream ended cleanly after %.2fs (%d event(s)); reconnecting in %ss",
-                time.monotonic()-stream_started,event_count,retry_delay)
+    stream_lifetime=time.monotonic()-stream_started
+    if stream_lifetime>=300:
+     retry_delay=2
+     rate_limit_streak=0
+    LOG.warning("Lichess event stream ended after %.2fs (%d event(s)); reconnecting in %ss",
+                stream_lifetime,event_count,retry_delay)
+    time.sleep(retry_delay)
+    retry_delay=min(retry_delay*2,60)
+  except requests.HTTPError as ex:
+   response=getattr(ex,"response",None)
+   status=response.status_code if response is not None else None
+   if status==429:
+    rate_limit_streak+=1
+    header=response.headers.get("Retry-After","") if response is not None else ""
+    try:
+     server_delay=max(60,int(float(header)))
+    except (TypeError,ValueError):
+     server_delay=60
+    delay=max(server_delay,min(3600,60*(2**min(rate_limit_streak-1,6))))
+    LOG.error("Lichess rate-limited the event stream (HTTP 429); pausing %ss before retry %d.",delay,rate_limit_streak)
+    time.sleep(delay)
+   else:
+    LOG.exception("Lichess event stream HTTP failure: %s; retrying in %ss",ex,retry_delay)
     time.sleep(retry_delay)
     retry_delay=min(retry_delay*2,60)
   except Exception as ex:
    LOG.exception("Lichess event stream disconnected: %s; retrying in %ss",ex,retry_delay)
-   time.sleep(retry_delay);retry_delay=min(retry_delay*2,60)
+   time.sleep(retry_delay)
+   retry_delay=min(retry_delay*2,60)
 if __name__=="__main__":
  logging.basicConfig(level=os.environ.get("LOG_LEVEL","INFO"),format="%(asctime)s %(levelname)s %(message)s");main()
