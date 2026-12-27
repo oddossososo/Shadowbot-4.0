@@ -329,12 +329,11 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
     }
     return score;
 }
-int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply){
+int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed){
     seldepth_=std::max(seldepth_,ply);
     if(ply>=MAX_PLY-1)return evaluate(p,acc);
     if(should_stop()) return evaluate(p,acc);
     ++nodes_;
-    const bool repetition_allowed=(ply==0)||repetition_path_[ply-1];
     repetition_path_[ply]=repetition_allowed;
     if(repetition_allowed){
         int occurrences=0;
@@ -369,7 +368,7 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
             p.unmake_move(st);continue;
         }
         if(net_.loaded)nnue3::update(net_,before,p,child_acc);
-        const int score=-quiescence(p,child_acc,-beta,-alpha,ply+1,qply+1);
+        const int score=-quiescence(p,child_acc,-beta,-alpha,ply+1,qply+1,repetition_allowed);
         p.unmake_move(st);
         if(stop_.load())return alpha;
         if(score>=beta) return beta;
@@ -396,7 +395,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     // A winning score is not permission to assume the opponent has no resources.
     // On opponent turns, retain quiet alternatives by disabling selective pruning.
     constexpr bool protect_opponent_counterplay=false; // Disabled: regression-tested rollback of PR #43 guard.
-    if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply);
+    if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply,0,repetition_allowed);
     // Give the opponent one extra ply while ahead so quiet defensive resources
     // are searched instead of disappearing at the normal horizon.
     if(depth<=0&&protect_opponent_counterplay)depth=1;
@@ -410,7 +409,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     // establish whether the position is already too far below alpha.
     if(!emergency_mode_&&!protect_opponent_counterplay&&excluded.from<0&&!pv&&!check&&ttmove.from<0&&depth<=2&&
        static_eval+180*depth<=alpha){
-        const int razor=quiescence(p,acc,alpha,beta,ply);
+        const int razor=quiescence(p,acc,alpha,beta,ply,0,repetition_allowed);
         if(razor<=alpha)return razor;
     }
 
