@@ -68,18 +68,6 @@ inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent=
         base[6]=clamp_weight(base[6]+18);
         base[7]=clamp_weight(base[7]-20);
         base[9]=clamp_weight(base[9]-20);
-        // In objectively balanced positions, prefer initiative and controlled complications.
-        // Eval is side-to-move relative; risk rises when level or behind, and falls when ahead.
-        const int abs_eval=std::abs(eval_cp);
-        const bool level=abs_eval<=120;
-        const bool clearly_ahead=eval_cp>=250;
-        const bool clearly_behind=eval_cp<=-250;
-        base[0]=clamp_weight(base[0]+(level?12:(clearly_behind?8:0)));
-        base[1]=clamp_weight(base[1]+(level?18:(clearly_behind?20:(clearly_ahead?-14:0))));
-        base[2]=clamp_weight(base[2]+(level?8:0));
-        base[3]=clamp_weight(base[3]-(level?6:0));
-        base[6]=clamp_weight(base[6]+(level?12:(clearly_behind?8:0)));
-        base[7]=clamp_weight(base[7]-(level?10:0));
     }
     base[0]=clamp_weight(base[0]+(opponent.defensive-50)/5-(opponent.aggression-50)/8);
     base[1]=clamp_weight(base[1]+(opponent.tactical-50)/6);
@@ -93,6 +81,20 @@ inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent=
         const int mixed=(2*stat[i]+stat[j]+base[k])/4;
         const int curved=(mixed*(200-mixed))/100;
         stat[i]=clamp_weight((3*mixed+curved)/4);
+    }
+    if(mode==Mode::Reckless) {
+        // Apply the evaluation response after STAT mixing so the final controller
+        // preserves the intended ordering: level/behind = more willing to take
+        // calculated risks; clearly ahead = protect the advantage.
+        const bool level=std::abs(eval_cp)<=120;
+        const bool clearly_ahead=eval_cp>=250;
+        const bool clearly_behind=eval_cp<=-250;
+        stat[0]=clamp_weight(stat[0]+(level?5:(clearly_behind?4:0)));
+        stat[1]=clamp_weight(stat[1]+(level?8:(clearly_behind?12:(clearly_ahead?-8:0))));
+        stat[2]=clamp_weight(stat[2]+(level?4:0));
+        stat[3]=clamp_weight(stat[3]-(level?3:0));
+        stat[6]=clamp_weight(stat[6]+(level?6:(clearly_behind?3:(clearly_ahead?-4:0))));
+        stat[7]=clamp_weight(stat[7]-(level?5:0));
     }
     return {stat[0],stat[1],stat[2],stat[3],stat[4],
             stat[5],stat[6],stat[7],stat[8],stat[9]};
