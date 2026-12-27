@@ -134,7 +134,7 @@ bool check_critical_emergency_modes(sb4::Engine& engine){
     }
     sb::Position danger;
     if(!danger.set_fen("4k3/4q3/8/8/8/8/8/4K3 w - - 0 1"))return false;
-    sb4::Limits urgent;urgent.depth=2;urgent.node_limit=100000;
+    sb4::Limits urgent;urgent.depth=2;urgent.node_limit=0;
     const auto emergency=engine.search(danger,urgent);
     sb::MoveList danger_moves;sb::generate_legal(danger,danger_moves);
     if(emergency.survival_moves+emergency.forced_loss_moves+emergency.survival_unknown!=danger_moves.size()){
