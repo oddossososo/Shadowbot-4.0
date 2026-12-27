@@ -11,6 +11,12 @@ int main() {
     }
     const auto s=sb4::dpe::derive(p);
     const auto reckless=sb4::dpe::derive(p,{},sb4::dpe::Mode::Reckless);
+    const auto reckless_level=sb4::dpe::derive(p,{},sb4::dpe::Mode::Reckless,0);
+    const auto reckless_ahead=sb4::dpe::derive(p,{},sb4::dpe::Mode::Reckless,400);
+    const auto reckless_behind=sb4::dpe::derive(p,{},sb4::dpe::Mode::Reckless,-400);
+    if(reckless_level.risk_tolerance<=reckless_ahead.risk_tolerance ||
+       reckless_behind.risk_tolerance<=reckless_level.risk_tolerance ||
+       reckless_level.initiative<=reckless_ahead.initiative) return 6;
     if(reckless.aggression<=s.aggression || reckless.risk_tolerance<=s.risk_tolerance) return 5;
     const int weights[]={s.aggression,s.risk_tolerance,s.tactical_urgency,s.defensive_caution,
         s.positional_pressure,s.king_safety,s.initiative,s.simplification,s.piece_activity,
