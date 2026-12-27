@@ -375,7 +375,8 @@ int main() {
                 << "option name LMRBase type spin default 1 min 0 max 4\n"
                 << "option name LMRDivisor type spin default 2 min 1 max 8\n"
                 << "option name Move Overhead type spin default 50 min 0 max 5000\n"
-                << "option name OutOfBook type check default false\n";
+                << "option name OutOfBook type check default false\n"
+                << "option name Playstyle type combo default Balanced+ var Balanced+ var Reckless\n";
 
 #ifdef SHADOWBOT_HAS_EMBEDDED_NNUE3
             std::cout
@@ -462,6 +463,20 @@ int main() {
                             << "info string Move Overhead set to "
                             << move_overhead_ms << " ms"
                             << std::endl;
+                    }
+
+                    else if (name == "Playstyle") {
+                        engine.stop();
+                        join_worker();
+                        if (value == "Balanced+" || value == "Balanced") {
+                            engine.set_playstyle(0);
+                            std::cout << "info string Playstyle Balanced+ (slightly proactive default)" << std::endl;
+                        } else if (value == "Reckless") {
+                            engine.set_playstyle(1);
+                            std::cout << "info string Playstyle Reckless (Holy Chess wink; tactical safeguards retained)" << std::endl;
+                        } else {
+                            std::cout << "info string unknown Playstyle; keeping current setting" << std::endl;
+                        }
                     }
 
                     else if (name == "OutOfBook") {
