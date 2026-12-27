@@ -86,6 +86,10 @@ add_executable(shadowbot4_sbl_test sbl_test.cpp)
 target_link_libraries(shadowbot4_sbl_test PRIVATE shadowbot4_core)
 add_test(NAME shadowbot4_sbl_parser COMMAND shadowbot4_sbl_test)
 
+add_executable(shadowbot4_qsearch_draw_test qsearch_draw_test.cpp)
+target_link_libraries(shadowbot4_qsearch_draw_test PRIVATE shadowbot4_core)
+add_test(NAME shadowbot4_qsearch_stalemate_draw COMMAND shadowbot4_qsearch_draw_test)
+
 # Prevent a pathological search regression from hanging CI indefinitely.
 set_tests_properties(
   shadowbot4_startpos_perft5
@@ -93,5 +97,6 @@ set_tests_properties(
   shadowbot4_nnue3_incremental
   shadowbot4_uci_root_legality
   shadowbot4_sbl_parser
+  shadowbot4_qsearch_stalemate_draw
   PROPERTIES TIMEOUT 240
 )

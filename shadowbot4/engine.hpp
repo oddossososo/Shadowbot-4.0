@@ -55,8 +55,11 @@ public:
     SearchResult search(sb::Position root,const Limits& limits);
     std::uint64_t perft(sb::Position& p,int depth) const { return sb::perft(p,depth); }
 private:
+    friend struct EngineTestAccess;
     struct Entry { std::uint64_t key=0; sb::Move move=sb::Move::NO_MOVE; std::int16_t score=0; std::uint8_t depth=0,flag=0; };
     std::vector<Entry> tt_;
+    // Heap-backed per-ply NNUE scratch avoids large accumulator objects on Windows stacks.
+    std::vector<nnue3::Accumulator> accumulator_stack_;
     std::vector<std::pair<sb::Move,int>> root_scores_;
     std::uint64_t node_limit_=0;
     int hash_mb_=64;
@@ -72,8 +75,6 @@ private:
     int seldepth_=0;
     bool emergency_mode_=false;
     // When ahead, search the opponent's replies without selective pruning.
-    sb::Color root_side_=sb::WHITE;
-    bool winning_guard_mode_=false;
     std::vector<std::uint64_t> repetition_history_{};
     nnue3::Network net_{};
     std::string eval_file_;
@@ -88,7 +89,7 @@ private:
     std::uint64_t nodes_=0;
     int evaluate(const sb::Position& p,const nnue3::Accumulator& acc) const;
     int search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int alpha,int beta,int ply,bool pv,const sb::Move& previous,const sb::Move& excluded=sb::Move::NO_MOVE);
-    int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply=0);
+    int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed);
     int move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous) const;
     int see(sb::Position p,const sb::Move& m) const;
     bool should_stop();
