@@ -97,6 +97,6 @@ set_tests_properties(
   shadowbot4_nnue3_incremental
   shadowbot4_uci_root_legality
   shadowbot4_sbl_parser
-  shadowbot4_qsearch_draw_test
+  shadowbot4_qsearch_stalemate_draw
   PROPERTIES TIMEOUT 240
 )
