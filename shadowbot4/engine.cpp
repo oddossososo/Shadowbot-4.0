@@ -136,6 +136,14 @@ void Engine::set_hybrid_eval(bool enabled,int hce_weight_percent){
     // Evaluator changes invalidate every cached score/bound.
     std::fill(tt_.begin(),tt_.end(),Entry{});
 }
+void Engine::set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor){
+    rfp_margin_=std::clamp(rfp_margin,25,300);
+    probcut_margin_=std::clamp(probcut_margin,50,400);
+    singular_margin_=std::clamp(singular_margin,0,10);
+    lmr_base_=std::clamp(lmr_base,0,4);
+    lmr_divisor_=std::clamp(lmr_divisor,1,8);
+    std::fill(tt_.begin(),tt_.end(),Entry{});
+}
 bool Engine::set_eval_file(const std::string& path){
     if(path.empty()){net_=nnue3::Network{};eval_file_.clear();return true;}
     nnue3::Network candidate;
@@ -342,7 +350,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
 
     int singular_extension=0;
     if(excluded.from<0&&depth>=8&&ttmove.from>=0&&tt_depth>=depth-3&&ply<MAX_PLY-4){
-        const int singular_beta=tt_score-2*depth;
+        const int singular_beta=tt_score-singular_margin_*depth;
         const int verify=search_node(p,acc,(depth-1)/2,singular_beta-1,singular_beta,ply,false,previous,ttmove);
         if(stop_.load(std::memory_order_relaxed))return static_eval;
         if(verify<singular_beta){
@@ -350,7 +358,10 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             if(pv&&verify<singular_beta-35)singular_extension=2;
         }
     }
-    if(!pv&&!check&&depth<=6&&static_eval-105*depth>=beta)return static_eval-105*depth;
+    const bool improving=ply>=2&&static_eval>static_eval_stack_[ply-2];
+    static_eval_stack_[ply]=static_eval;
+    if(!pv&&!check&&depth<=6&&static_eval-(rfp_margin_+(improving?15:0))*depth>=beta)
+        return static_eval-(rfp_margin_+(improving?15:0))*depth;
     if(depth>=3&&!check&&ply>0&&beta<MATE-MAX_PLY&&has_non_pawn_material(p,p.side)){
         sb::StateInfo ns;p.make_null(ns);
         const int reduction=2+depth/4+std::min(2,std::max(0,(static_eval-beta)/250));
@@ -365,6 +376,25 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
                 if(stop_.load(std::memory_order_relaxed))return static_eval;
                 if(verify>=beta)return beta;
             }else return beta;
+        }
+    }
+    if(excluded.from<0&&!pv&&!check&&depth>=5&&beta<MATE-MAX_PLY){
+        const int probcut_beta=beta+probcut_margin_;
+        sb::MoveList tactical;sb::generate_captures(p,tactical);
+        std::array<int,256> tactical_scores{};
+        for(int i=0;i<tactical.size();++i)tactical_scores[i]=move_score(p,tactical[i],ttmove,ply,previous);
+        for(int i=0;i<tactical.size();++i){
+            int pick=i;for(int j=i+1;j<tactical.size();++j)if(tactical_scores[j]>tactical_scores[pick])pick=j;
+            std::swap(tactical_scores[i],tactical_scores[pick]);std::swap(tactical[i],tactical[pick]);
+            const auto m=tactical[i];
+            if(see(p,m)<probcut_margin_)continue;
+            const sb::Position before=p;auto child_acc=acc;sb::StateInfo st;
+            if(!p.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
+            if(net_.loaded)nnue3::update(net_,before,p,child_acc);
+            const int score=-search_node(p,child_acc,depth-4,-probcut_beta,-probcut_beta+1,ply+1,false,m);
+            p.unmake_move(st);
+            if(stop_.load(std::memory_order_relaxed))return static_eval;
+            if(score>=probcut_beta)return score;
         }
     }
     sb::MoveList moves;sb::generate_legal(p,moves);if(moves.empty())return check?-MATE+ply:0;
@@ -427,7 +457,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         const int d=depth-1+extension;int score;
         if(searched==0)score=-search_node(p,child_acc,d,-beta,-alpha,ply+1,pv,m);
         else{
-            int reduction=(depth>=3&&searched>=3&&quiet&&!check)?std::min(3,1+int(std::log2(depth)*std::log2(searched+1)/2.0)):0;
+            int reduction=(depth>=3&&searched>=3&&quiet&&!check)?std::min(3,lmr_base_+int(std::log2(depth)*std::log2(searched+1)/double(lmr_divisor_))):0;
             if(pv&&reduction>0)--reduction;
             if(gives_check)reduction=0;
             if(move_history>2048&&reduction>0)--reduction;
