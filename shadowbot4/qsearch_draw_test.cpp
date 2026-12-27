@@ -4,9 +4,9 @@
 
 namespace sb4 {
 struct EngineTestAccess {
-    static int qsearch(Engine& engine, sb::Position& position) {
+    static int qsearch(Engine& engine, sb::Position& position, int alpha=-INF, int beta=INF) {
         nnue3::Accumulator accumulator{};
-        return engine.quiescence(position, accumulator, -INF, INF, 0, 0, true);
+        return engine.quiescence(position, accumulator, alpha, beta, 0, 0, true);
     }
     static int qsearch_repeated_root(Engine& engine, sb::Position& position) {
         engine.repetition_history_={position.key,position.key};
@@ -44,7 +44,13 @@ int main() {
         std::cerr << "quiescence scored stalemate as " << score << " instead of draw\n";
         return 4;
     }
-    std::cout << "quiescence stalemate correctly scored as draw\n";
+    const int fail_high_score = sb4::EngineTestAccess::qsearch(engine, position, -INF, -INF);
+    if (fail_high_score != 0) {
+        std::cerr << "quiescence stand-pat cutoff hid stalemate: "
+                  << fail_high_score << "\\n";
+        return 7;
+    }
+    std::cout << "quiescence stalemate correctly scored as draw, including fail-high windows\\n";
 
     sb::Position start;
     if (!start.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")) {
