@@ -11,7 +11,7 @@ struct EngineTestAccess {
     static int qsearch_repeated_root(Engine& engine, sb::Position& position) {
         engine.repetition_history_={position.key,position.key};
         nnue3::Accumulator accumulator{};
-        return engine.quiescence(position, accumulator, -INF, INF, 0, 0);
+        return engine.quiescence(position, accumulator, -INF, INF, 0, 0, true);
     }
 };
 }
