@@ -6,12 +6,12 @@ on:
       selfplay_games:
         description: Number of Shadowbot self-play games
         required: false
-        default: "250"
+        default: "32"
         type: string
       selfplay_depth:
         description: Shadowbot search depth for each move
         required: false
-        default: "6"
+        default: "4"
         type: string
       selfplay_workers:
         description: Independent Shadowbot self-play workers
@@ -21,7 +21,7 @@ on:
       epochs:
         description: PyTorch training epochs
         required: false
-        default: "20"
+        default: "8"
         type: string
 
 permissions:
@@ -93,7 +93,7 @@ jobs:
             --output training/data/shadowbot4-selfplay.jsonl \
             --games "$SELFPLAY_GAMES" --depth "$SELFPLAY_DEPTH" \
             --workers "$SELFPLAY_WORKERS" --seed "$GITHUB_RUN_NUMBER" \
-            --move-timeout 45 --game-timeout 900 \
+            --max-plies 120 --move-timeout 20 --game-timeout 180 \
             --mistake-multiplier 3 --mistake-threshold-cp 180
           test -s training/data/shadowbot4-selfplay.jsonl
           python - <<'PY'
@@ -117,8 +117,8 @@ jobs:
           args=(--dataset training/data/shadowbot4-selfplay.jsonl
                 --output training/artifacts/shadowbot4-sbnnue3-float.npz
                 --checkpoint-output training/artifacts/shadowbot4-sbnnue3.pt
-                --epochs "$EPOCHS" --batch-size 32 --device cpu \
-                --patience 5 --min-delta 0.001 \
+                --epochs "$EPOCHS" --batch-size 64 --device cpu \
+                --patience 3 --min-delta 0.001 \
                 --metrics training/artifacts/sbnnue3-metrics.jsonl)
           if [ -s training/artifacts/shadowbot4-sbnnue3.pt ]; then
             args+=(--resume-checkpoint training/artifacts/shadowbot4-sbnnue3.pt)
