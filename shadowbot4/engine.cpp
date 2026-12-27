@@ -538,8 +538,8 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             else if(!emergency_mode_&&!protect_opponent_counterplay&&move_history< -2048)++reduction;
             reduction=std::clamp(reduction,0,std::min(3,d-1));
             score=-search_node(p,next_acc,d-reduction,-alpha-1,-alpha,ply+1,false,m);
-            if(score>alpha&&reduction)score=-search_node(p,child_acc,d,-alpha-1,-alpha,ply+1,false,m);
-            if(score>alpha&&score<beta)score=-search_node(p,child_acc,d,-beta,-alpha,ply+1,pv,m);
+            if(score>alpha&&reduction)score=-search_node(p,next_acc,d,-alpha-1,-alpha,ply+1,false,m);
+            if(score>alpha&&score<beta)score=-search_node(p,next_acc,d,-beta,-alpha,ply+1,pv,m);
         }
         p.unmake_move(st);if(stop_.load())return alpha;++searched;
         if(score>best){best=score;bestmove=m;}
