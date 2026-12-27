@@ -1,5 +1,5 @@
 #pragma once
-// Dynamic Playstyle Engine v1: bounded STAT controller.
+// Dynamic Playstyle Engine v2: Balanced+ default and bounded Reckless preset.
 #include "movegen.hpp"
 #include <algorithm>
 #include <array>
@@ -18,7 +18,9 @@ struct OpponentProfile {
 };
 inline int clamp_weight(int v) noexcept { return std::clamp(v,0,100); }
 
-inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent={}) noexcept {
+enum class Mode : std::uint8_t { BalancedPlus=0, Reckless=1 };
+
+inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent={},Mode mode=Mode::BalancedPlus) noexcept {
     constexpr int values[6]={100,320,335,500,950,20000};
     int balance=0, own_nonpawn=0, enemy_nonpawn=0;
     for(int type=sb::KNIGHT;type<=sb::QUEEN;++type) {
@@ -43,18 +45,30 @@ inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent=
         const int f=sb::file_of(own_king)+df, r=sb::rank_of(own_king)+dr;
         if(f>=0&&f<8&&r>=0&&r<8&&p.attacked(sb::make_square(f,r),~p.side)) ++exposed;
     }
+    // Balanced+ is deliberately a little more proactive than a neutral 50/50 baseline.
     std::array<int,10> base{
-        clamp_weight(48+(behind?18:0)-(ahead?8:0)+proximity*5),
-        clamp_weight(45+(behind?24:0)-(ahead?12:0)),
-        clamp_weight(48+(checked?35:0)+proximity*4),
-        clamp_weight(48+(checked?35:0)+exposed*5),
-        clamp_weight(50+proximity*4),
-        clamp_weight(50+exposed*5-(checked?8:0)),
-        clamp_weight(50+proximity*5),
+        clamp_weight(58+(behind?18:0)-(ahead?8:0)+proximity*5),
+        clamp_weight(48+(behind?24:0)-(ahead?12:0)),
+        clamp_weight(65+(checked?25:0)+proximity*4),
+        clamp_weight(65+(checked?25:0)+exposed*5),
+        clamp_weight(60+proximity*4),
+        clamp_weight(60+exposed*5-(checked?8:0)),
+        clamp_weight(60+proximity*5),
         clamp_weight(50+(ahead?28:0)-(behind?12:0)),
-        clamp_weight(50+(own_nonpawn>enemy_nonpawn?4:0)),
-        clamp_weight(50+(behind?15:0)-(ahead?8:0))
+        clamp_weight(60+(own_nonpawn>enemy_nonpawn?4:0)),
+        clamp_weight(65+(behind?15:0)-(ahead?8:0))
     };
+    if(mode==Mode::Reckless) {
+        // Holy Chess wink: deliberately high-variance style, never a tactical override.
+        base[0]=clamp_weight(base[0]+24);
+        base[1]=clamp_weight(base[1]+32);
+        base[2]=clamp_weight(base[2]+12);
+        base[3]=clamp_weight(base[3]-18);
+        base[4]=clamp_weight(base[4]+8);
+        base[6]=clamp_weight(base[6]+18);
+        base[7]=clamp_weight(base[7]-20);
+        base[9]=clamp_weight(base[9]-20);
+    }
     base[0]=clamp_weight(base[0]+(opponent.defensive-50)/5-(opponent.aggression-50)/8);
     base[1]=clamp_weight(base[1]+(opponent.tactical-50)/6);
     base[2]=clamp_weight(base[2]+(opponent.tactical-50)/5);
