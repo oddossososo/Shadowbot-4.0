@@ -20,7 +20,7 @@ inline int clamp_weight(int v) noexcept { return std::clamp(v,0,100); }
 
 enum class Mode : std::uint8_t { BalancedPlus=0, Reckless=1 };
 
-inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent={},Mode mode=Mode::BalancedPlus) noexcept {
+inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent={},Mode mode=Mode::BalancedPlus,int eval_cp=0) noexcept {
     constexpr int values[6]={100,320,335,500,950,20000};
     int balance=0, own_nonpawn=0, enemy_nonpawn=0;
     for(int type=sb::KNIGHT;type<=sb::QUEEN;++type) {
@@ -68,6 +68,18 @@ inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent=
         base[6]=clamp_weight(base[6]+18);
         base[7]=clamp_weight(base[7]-20);
         base[9]=clamp_weight(base[9]-20);
+        // In objectively balanced positions, prefer initiative and controlled complications.
+        // Eval is side-to-move relative; risk rises when level or behind, and falls when ahead.
+        const int abs_eval=std::abs(eval_cp);
+        const bool level=abs_eval<=120;
+        const bool clearly_ahead=eval_cp>=250;
+        const bool clearly_behind=eval_cp<=-250;
+        base[0]=clamp_weight(base[0]+(level?12:(clearly_behind?8:0)));
+        base[1]=clamp_weight(base[1]+(level?18:(clearly_behind?20:(clearly_ahead?-14:0))));
+        base[2]=clamp_weight(base[2]+(level?8:0));
+        base[3]=clamp_weight(base[3]-(level?6:0));
+        base[6]=clamp_weight(base[6]+(level?12:(clearly_behind?8:0)));
+        base[7]=clamp_weight(base[7]-(level?10:0));
     }
     base[0]=clamp_weight(base[0]+(opponent.defensive-50)/5-(opponent.aggression-50)/8);
     base[1]=clamp_weight(base[1]+(opponent.tactical-50)/6);
