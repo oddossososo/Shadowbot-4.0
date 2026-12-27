@@ -122,6 +122,30 @@ bool check_repetition_history(sb4::Engine& engine){
     return true;
 }
 
+
+bool check_critical_emergency_modes(sb4::Engine& engine){
+    sb::Position quiet;
+    if(!quiet.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))return false;
+    sb4::Limits normal;normal.depth=2;normal.node_limit=50000;
+    const auto ordinary=engine.search(quiet,normal);
+    if(ordinary.critical||ordinary.emergency||ordinary.depth!=2){
+        std::cerr<<"Quiet opening incorrectly entered critical/emergency mode or changed depth\n";
+        return false;
+    }
+    sb::Position danger;
+    if(!danger.set_fen("4k3/4q3/8/8/8/8/8/4K3 w - - 0 1"))return false;
+    sb4::Limits urgent;urgent.depth=2;urgent.node_limit=100000;
+    const auto emergency=engine.search(danger,urgent);
+    if(!emergency.critical||!emergency.emergency||emergency.depth!=3){
+        std::cerr<<"Emergency position did not activate mode and receive exactly +1 root ply; got depth "
+                 <<emergency.depth<<" critical="<<emergency.critical
+                 <<" emergency="<<emergency.emergency<<"\n";
+        return false;
+    }
+    std::cout<<"Critical +1 ply and temporary emergency-mode regression passed\n";
+    return true;
+}
+
 int main(){
     sb::init_attacks();sb::init_zobrist();
     const std::string before="rnb2knr/pppp1ppp/8/4Q3/8/8/PPP1K1PP/RNB3q1 b - - 1 9";
@@ -147,6 +171,7 @@ int main(){
     ok=check_root_safety(engine,after,true)&&ok;
     ok=check_mate_first(engine,false)&&ok;
     ok=check_mate_first(engine,true)&&ok;
+    ok=check_critical_emergency_modes(engine)&&ok;
     ok=randomized_search_legality(engine)&&ok;
     ok=check_passed_pawn_conversion(engine)&&ok;
     ok=check_repetition_history(engine)&&ok;
