@@ -115,22 +115,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p training/artifacts
-          previous_run="$(gh run list --workflow overnight-train.yml --branch main --limit 20 --json databaseId --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID}) | .databaseId][0] // empty")"
-          if [[ -n "$previous_run" ]]; then
+          restored=0
+          while IFS= read -r previous_run; do
+            [[ -n "$previous_run" ]] || continue
+            rm -rf /tmp/snn3-previous-run
             mkdir -p /tmp/snn3-previous-run
-            if gh run download "$previous_run" --name shadowbot4-snn3-training-results --dir /tmp/snn3-previous-run; then
+            if gh run download "$previous_run" --name shadowbot4-snn3-training-results --dir /tmp/snn3-previous-run 2>/dev/null; then
               checkpoint="$(find /tmp/snn3-previous-run -type f -name shadowbot4-sbnnue3.pt -print -quit)"
               if [[ -n "$checkpoint" && -s "$checkpoint" ]]; then
                 cp "$checkpoint" training/artifacts/shadowbot4-sbnnue3.pt
                 echo "Restored resumable SNN3 checkpoint from workflow run $previous_run."
-              else
-                echo "Previous run artifact contained no resumable .pt checkpoint; using the current champion or fresh initialization."
+                restored=1
+                break
               fi
-            else
-              echo "Previous run has no downloadable SNN3 artifact; using the current champion or fresh initialization."
             fi
-          else
-            echo "No previous SNN3 workflow run found; using the current champion or fresh initialization."
+          done < <(gh run list --workflow overnight-train.yml --branch main --limit 20 --json databaseId --jq '[.[] | select((.databaseId | tostring) != env.GITHUB_RUN_ID) | .databaseId] | .[]')
+          if [[ "$restored" -eq 0 ]]; then
+            echo "No previous SNN3 .pt artifact found; using the current champion or fresh initialization."
           fi
 
       - name: Train SNN3 with resume, early stopping and 70/30 replay batches
