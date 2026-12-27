@@ -607,7 +607,13 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     const int root_static_eval=evaluate(root,root_acc);
-    result.critical=critical_position(root,legal);
+    const auto intelligence=dpi::analyze(root,root_static_eval,0,opponent_model_.profile());
+    result.critical=critical_position(root,legal)||intelligence.criticality>=65;
+    if(soft_timed_){
+        const int dpi_soft_budget=std::clamp(normal_soft_budget_ms_*intelligence.time_multiplier/1000,normal_soft_budget_ms_,budget);
+        const int adjusted_soft=limits.out_of_book?std::min(budget,dpi_soft_budget*3/2):dpi_soft_budget;
+        soft_deadline_=std::min(deadline_,search_start_+std::chrono::milliseconds(adjusted_soft));
+    }
     result.emergency=emergency_position(root,legal,root_static_eval);
     // Start conservatively if the static root evaluation already shows a clear edge.
     result.winning_guard=false;
