@@ -172,7 +172,7 @@ bool Engine::resize_hash(int mb){
     catch(const std::bad_alloc&) { return false; }
 }
 void Engine::new_game(){
-    winning_guard_mode_=false;emergency_mode_=false;
+    emergency_mode_=false;
     std::fill(tt_.begin(),tt_.end(),Entry{});
     for(auto& k:killers_)k={sb::Move::NO_MOVE,sb::Move::NO_MOVE};
     for(auto& s:history_)for(auto& f:s)f.fill(0);
@@ -385,7 +385,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     const bool check=p.in_check(p.side);
     // A winning score is not permission to assume the opponent has no resources.
     // On opponent turns, retain quiet alternatives by disabling selective pruning.
-    const bool protect_opponent_counterplay=winning_guard_mode_&&p.side!=root_side_;
+    constexpr bool protect_opponent_counterplay=false; // Disabled: regression-tested rollback of PR #43 guard.
     if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply);
     // Give the opponent one extra ply while ahead so quiet defensive resources
     // are searched instead of disappearing at the normal horizon.
@@ -563,14 +563,13 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         soft_deadline_=search_start_+std::chrono::milliseconds(initial_soft);
     } else { soft_timed_=false;normal_soft_budget_ms_=0; }
     SearchResult result;sb::MoveList legal;sb::generate_legal(root,legal);if(legal.empty())return result;result.best=legal[0];
-    root_side_=root.side;winning_guard_mode_=false;
+    
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     const int root_static_eval=evaluate(root,root_acc);
     result.critical=critical_position(root,legal);
     result.emergency=emergency_position(root,legal,root_static_eval);
     // Start conservatively if the static root evaluation already shows a clear edge.
-    winning_guard_mode_=root_static_eval>=250;
-    result.winning_guard=winning_guard_mode_;
+    result.winning_guard=false;
 
     // Classify every legal move against a bounded forced-mate proof. A move
     // is counted as survival only when the proof search completed and found
@@ -627,8 +626,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         Entry& e=tt_[root.key%tt_.size()];if(e.key==root.key&&e.move.from>=0)result.best=e.move;
         result.score=score;result.depth=d;result.seldepth=seldepth_;result.nodes=nodes_;
         // Re-evaluate this mode from the current completed iteration, never from a prior plan.
-        winning_guard_mode_=score>=250;
-        result.winning_guard=winning_guard_mode_;
+        result.winning_guard=false;
         const bool score_spike=d>1&&std::abs(score-previous_score)>120;
         const bool best_move_changed=d>1&&result.best!=previous_iteration_best;
         previous_score=score;
@@ -680,7 +678,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         result.only_survival_move_forced=true;
     }
     result.nodes=nodes_;result.seldepth=seldepth_;
-    emergency_mode_=false;winning_guard_mode_=false;
+    emergency_mode_=false;
     return result;
 }
 }
