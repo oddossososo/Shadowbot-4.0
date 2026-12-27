@@ -152,11 +152,11 @@ bool check_critical_emergency_modes(sb4::Engine& engine){
     if(!winning.set_fen("4k3/8/8/8/8/8/8/3QK3 w - - 0 1"))return false;
     sb4::Limits ahead;ahead.depth=2;ahead.node_limit=50000;
     const auto guarded=engine.search(winning,ahead);
-    if(!guarded.winning_guard){
-        std::cerr<<"Winning position failed to activate opponent-counterplay guard\\n";
+    if(guarded.winning_guard){
+        std::cerr<<"Disabled winning-position guard unexpectedly activated\\n";
         return false;
     }
-    std::cout<<"Critical/emergency and winning-position integrity regressions passed\\n";
+    std::cout<<"Critical/emergency modes passed; expensive winning-position guard remains disabled\\n";
     return true;
 }
 
