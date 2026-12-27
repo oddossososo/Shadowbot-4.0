@@ -478,6 +478,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         if(!emergency_mode_&&!protect_opponent_counterplay&&!pv&&!check&&quiet&&depth<=4&&searched>=5+depth*depth&&scores[i]<400000)continue;
         const sb::Color mover=p.side;
         const int move_history=quiet?history_[mover][m.from][m.to]:0;
+        const sb::Piece moved_piece=p.board[m.from];
         std::optional<sb::Position> before;
         std::optional<nnue3::Accumulator> child_acc;
         if(net_.loaded){before.emplace(p);child_acc.emplace(acc);}
@@ -517,7 +518,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             consecutive_check_extensions_[ply+1]=gives_check
                 ? std::min<std::uint8_t>(2,static_cast<std::uint8_t>(prior_check_extensions+1))
                 : 0;
-            if(sb::type_of(before->board[m.from])==sb::PAWN){
+            if(sb::type_of(moved_piece)==sb::PAWN){
                 const int advance=relative_rank(mover,m.to);
                 if(advance==5||advance==6)++extension;
             }
