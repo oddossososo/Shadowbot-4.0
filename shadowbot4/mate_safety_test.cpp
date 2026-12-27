@@ -136,6 +136,11 @@ bool check_critical_emergency_modes(sb4::Engine& engine){
     if(!danger.set_fen("4k3/4q3/8/8/8/8/8/4K3 w - - 0 1"))return false;
     sb4::Limits urgent;urgent.depth=2;urgent.node_limit=100000;
     const auto emergency=engine.search(danger,urgent);
+    sb::MoveList danger_moves;sb::generate_legal(danger,danger_moves);
+    if(emergency.survival_moves+emergency.forced_loss_moves+emergency.survival_unknown!=danger_moves.size()){
+        std::cerr<<"Survival move counts do not account for every legal move\n";
+        return false;
+    }
     if(!emergency.critical||!emergency.emergency||emergency.depth!=3){
         std::cerr<<"Emergency position did not activate mode and receive exactly +1 root ply; got depth "
                  <<emergency.depth<<" critical="<<emergency.critical
