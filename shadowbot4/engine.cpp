@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include "dpe.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -217,8 +218,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     // No Stockfish source code or NNUE network is used.
     constexpr int HCE_VALUE[6]={100,320,330,500,900,20000};
     int mg=0,eg=0,phase=0;
-    int bishops[2]={0,0};
-    int pawn_files[2][8]{};
+    int bishops[2]={0,0};    int pawn_files[2][8]{};
     for(int sq=0;sq<64;++sq){
         const sb::Piece pc=p.board[sq];if(!pc)continue;
         const auto c=sb::color_of(pc);
@@ -323,6 +323,9 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
         if(m==countermove_[previous.from][previous.to])score+=500000;
         score+=continuation_[previous.to][m.to];
     }
+    // DPE adjusts quiet-move ordering only; tactical truth and mate safeguards remain authoritative.
+    const auto style=dpe::derive(p);
+    score+=dpe::quiet_move_order_bonus(p,m,style);
     return score;
 }
 int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed){
@@ -437,8 +440,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         path_capture_[ply+1]=false;
         consecutive_check_extensions_[ply+1]=0;
         const int v=-search_node(p,acc,depth-1-reduction,-beta,-beta+1,ply+1,false,sb::Move::NO_MOVE);
-        p.unmake_null(ns);
-        if(stop_.load(std::memory_order_relaxed))return static_eval;
+        p.unmake_null(ns);        if(stop_.load(std::memory_order_relaxed))return static_eval;
         if(v>=beta){
             if(depth>=7){
                 const int verify=search_node(p,acc,depth-1-reduction,beta-1,beta,ply,false,previous);

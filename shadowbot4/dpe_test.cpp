@@ -1,0 +1,24 @@
+#include "dpe.hpp"
+#include "attacks.hpp"
+#include <iostream>
+int main() {
+    sb::init_attacks();
+    sb::init_zobrist();
+    sb::Position p;
+    if(!p.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")) {
+        std::cerr<<"DPE test: invalid start FEN\n";
+        return 1;
+    }
+    const auto s=sb4::dpe::derive(p);
+    const int weights[]={s.aggression,s.risk_tolerance,s.tactical_urgency,s.defensive_caution,
+        s.positional_pressure,s.king_safety,s.initiative,s.simplification,s.piece_activity,
+        s.material_preservation};
+    for(int v:weights) if(v<0||v>100) return 2;
+    sb::MoveList moves;
+    sb::generate_legal(p,moves);
+    if(moves.empty()) return 3;
+    const int bonus=sb4::dpe::quiet_move_order_bonus(p,moves[0],s);
+    if(bonus< -120||bonus>120) return 4;
+    std::cout<<"DPE bounded STAT vector and move-order test passed\n";
+    return 0;
+}
