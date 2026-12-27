@@ -370,6 +370,10 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     sb::MoveList moves;sb::generate_legal(p,moves);if(moves.empty())return check?-MATE+ply:0;
     std::array<int,256> scores{};for(int i=0;i<moves.size();++i)scores[i]=move_score(p,moves[i],ttmove,ply,previous);
     int best=-INF;sb::Move bestmove=sb::Move::NO_MOVE;int searched=0;
+    // Quiet moves that failed to raise alpha become negative history evidence
+    // if a later quiet move produces a beta cutoff.
+    std::array<sb::Move,256> failed_quiets{};
+    int failed_quiet_count=0;
     for(int i=0;i<moves.size();++i){
         int pick=i;for(int j=i+1;j<moves.size();++j)if(scores[j]>scores[pick])pick=j;
         std::swap(scores[i],scores[pick]);std::swap(moves[i],moves[pick]);const auto m=moves[i];
@@ -446,8 +450,15 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         }
         if(alpha>=beta){
             if(quiet&&ply<MAX_PLY){
+                // Penalize earlier quiet moves that failed at this node. This
+                // teaches ordering to prefer the cutoff move in similar positions.
+                for(int q=0;q<failed_quiet_count;++q){
+                    const auto failed=failed_quiets[q];
+                    update_history_score(history_[mover][failed.from][failed.to],-depth*depth);
+                    if(previous.from>=0&&previous.to>=0)
+                        update_history_score(continuation_[previous.to][failed.to],-depth*depth);
+                }
                 if(m!=killers_[ply][0]){killers_[ply][1]=killers_[ply][0];killers_[ply][0]=m;}
-                update_history_score(history_[mover][m.from][m.to],depth*depth*2);
                 if(previous.from>=0&&previous.to>=0){
                     countermove_[previous.from][previous.to]=m;
                     update_history_score(continuation_[previous.to][m.to],depth*depth*2);
@@ -455,6 +466,8 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             }
             break;
         }
+        if(quiet&&failed_quiet_count<static_cast<int>(failed_quiets.size()))
+            failed_quiets[failed_quiet_count++]=m;
     }
     if(searched==0&&best==-INF)return static_eval;
     const std::uint8_t flag=best<=original_alpha?1:(best>=beta?2:0);
