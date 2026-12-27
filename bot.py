@@ -182,7 +182,8 @@ def _start_shadowbot_engine():
    exe=resolved
    break
  if exe is None:raise RuntimeError("Shadowbot C++ executable missing; checked: "+", ".join(candidates))
- SHADOWBOT_PROCESS=chess.engine.SimpleEngine.popen_uci(exe,timeout=30)
+ startup_timeout=max(5,min(30,int(os.environ.get("SHADOWBOT_UCI_STARTUP_TIMEOUT","8"))))
+ SHADOWBOT_PROCESS=chess.engine.SimpleEngine.popen_uci(exe,timeout=startup_timeout)
  # UPDATED: Size Hash from the container-safe RAM budget instead of a fixed 1024 MB ceiling.
  hash_budget_mb=stockfish_hash_mb()
  hash_mb=max(16,min(hash_budget_mb,int(HASH_OVERRIDE))) if HASH_OVERRIDE else hash_budget_mb
@@ -206,14 +207,20 @@ def _start_shadowbot_engine():
           str(nnue_path) if nnue_path is not None else "not found (handcrafted fallback)")
 
 def configure_elo_picker(limit_strength, elo=3000, game_id=None):
- """Apply Elo settings to the live UCI engine without changing standalone defaults."""
+ """Cache the requested strength; never block game startup by launching the engine."""
  global SHADOWBOT_PROCESS, CURRENT_ENGINE_ELO
  normalized=(bool(limit_strength),max(100,min(3000,int(elo))))
  if game_id is not None:
   GAME_ELO[game_id]=normalized
  with SHADOWBOT_LOCK:
+  # gameFull arrives before the first move. Starting/configuring the UCI
+  # process here can stall the game worker before it reaches its move loop.
+  # Defer process creation until run_shadowbot() actually needs a search.
   if SHADOWBOT_PROCESS is None:
-   _start_shadowbot_engine()
+   CURRENT_ENGINE_ELO=None
+   LOG.info("Cached Elo settings %s; UCI startup deferred until first search",
+            normalized)
+   return
   supported={name.lower():name for name in SHADOWBOT_PROCESS.options}
   settings={"UCI_LimitStrength":normalized[0],"UCI_Elo":normalized[1]}
   configured={supported[k.lower()]:v for k,v in settings.items() if k.lower() in supported}
