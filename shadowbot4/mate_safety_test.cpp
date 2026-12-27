@@ -129,7 +129,7 @@ bool check_critical_emergency_modes(sb4::Engine& engine){
     sb4::Limits normal;normal.depth=2;normal.node_limit=50000;
     const auto ordinary=engine.search(quiet,normal);
     if(ordinary.critical||ordinary.emergency||ordinary.depth!=2){
-        std::cerr<<"Quiet opening regression: critical="<<ordinary.critical<<" emergency="<<ordinary.emergency<<" depth="<<ordinary.depth<<" nodes="<<ordinary.nodes\n";
+        std::cerr<<"Quiet opening regression: critical="<<ordinary.critical<<" emergency="<<ordinary.emergency<<" depth="<<ordinary.depth<<" nodes="<<ordinary.nodes<<"\n";
         return false;
     }
     sb::Position danger;
