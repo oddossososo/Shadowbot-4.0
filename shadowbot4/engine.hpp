@@ -58,6 +58,8 @@ private:
     friend struct EngineTestAccess;
     struct Entry { std::uint64_t key=0; sb::Move move=sb::Move::NO_MOVE; std::int16_t score=0; std::uint8_t depth=0,flag=0; };
     std::vector<Entry> tt_;
+    // Heap-backed per-ply NNUE scratch avoids large accumulator objects on Windows stacks.
+    std::vector<nnue3::Accumulator> accumulator_stack_;
     std::vector<std::pair<sb::Move,int>> root_scores_;
     std::uint64_t node_limit_=0;
     int hash_mb_=64;
