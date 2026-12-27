@@ -87,7 +87,7 @@ private:
     std::uint64_t nodes_=0;
     int evaluate(const sb::Position& p,const nnue3::Accumulator& acc) const;
     int search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int alpha,int beta,int ply,bool pv,const sb::Move& previous,const sb::Move& excluded=sb::Move::NO_MOVE);
-    int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply=0);
+    int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed);
     int move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous) const;
     int see(sb::Position p,const sb::Move& m) const;
     bool should_stop();
