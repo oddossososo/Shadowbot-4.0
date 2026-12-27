@@ -141,7 +141,7 @@ int blocked_early_rook_penalty(const sb::Position& p,sb::Color side){
             }
         }else if(type==sb::QUEEN)phase+=4;
     }
-    if(phase<16||undeveloped_minors<2||!blocked_rook)return 0;
+    if(phase<8||undeveloped_minors<2||!blocked_rook)return 0;
     return 12+8*std::min(3,undeveloped_minors-1);
 }
 }
