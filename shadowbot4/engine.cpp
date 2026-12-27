@@ -217,8 +217,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     // Independently authored, Stockfish-inspired classical evaluation priors.
     // No Stockfish source code or NNUE network is used.
     constexpr int HCE_VALUE[6]={100,320,330,500,900,20000};
-    int mg=0,eg=0,phase=0;
-    int bishops[2]={0,0};    int pawn_files[2][8]{};
+    int mg=0,eg=0,phase=0;    int bishops[2]={0,0};    int pawn_files[2][8]{};
     for(int sq=0;sq<64;++sq){
         const sb::Piece pc=p.board[sq];if(!pc)continue;
         const auto c=sb::color_of(pc);
@@ -309,7 +308,7 @@ int Engine::see(sb::Position p,const sb::Move& first)const{
     while(depth>0){gain[depth-1]=-std::max(-gain[depth-1],gain[depth]);--depth;}
     return gain[0];
 }
-int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous)const{
+int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous,const dpe::StyleVector& style)const{
     if(m==ttmove)return 3000000;
     if(is_promotion(m))return 2000000+VALUE[m.promotion];
     if(p.is_capture(m)){
@@ -324,7 +323,6 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
         score+=continuation_[previous.to][m.to];
     }
     // DPE adjusts quiet-move ordering only; tactical truth and mate safeguards remain authoritative.
-    const auto style=dpe::derive(p);
     score+=dpe::quiet_move_order_bonus(p,m,style);
     return score;
 }
@@ -351,11 +349,12 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     if(moves.empty())return check?-MATE+ply:0;
     const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
+    const auto style=dpe::derive(p);
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
-        if(check)scores[i]=move_score(p,m,sb::Move::NO_MOVE,ply,sb::Move::NO_MOVE);
-        else if(p.is_capture(m)||is_promotion(m))scores[i]=move_score(p,m,sb::Move::NO_MOVE,ply,sb::Move::NO_MOVE);
+        if(check)scores[i]=move_score(p,m,sb::Move::NO_MOVE,ply,sb::Move::NO_MOVE,style);
+        else if(p.is_capture(m)||is_promotion(m))scores[i]=move_score(p,m,sb::Move::NO_MOVE,ply,sb::Move::NO_MOVE,style);
         else if(qply<2)scores[i]=0;
         else scores[i]=-1000000;
     }
@@ -411,6 +410,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
+    const auto style=dpe::derive(p);
 
     // Conservative razoring: at shallow non-PV nodes, let quiescence
     // establish whether the position is already too far below alpha.
@@ -437,8 +437,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     if(!emergency_mode_&&!protect_opponent_counterplay&&depth>=3&&!check&&ply>0&&beta<MATE-MAX_PLY&&has_non_pawn_material(p,p.side)){
         sb::StateInfo ns;p.make_null(ns);
         const int reduction=2+depth/4+std::min(2,std::max(0,(static_eval-beta)/250));
-        path_capture_[ply+1]=false;
-        consecutive_check_extensions_[ply+1]=0;
+        path_capture_[ply+1]=false;        consecutive_check_extensions_[ply+1]=0;
         const int v=-search_node(p,acc,depth-1-reduction,-beta,-beta+1,ply+1,false,sb::Move::NO_MOVE);
         p.unmake_null(ns);        if(stop_.load(std::memory_order_relaxed))return static_eval;
         if(v>=beta){
@@ -453,7 +452,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         const int probcut_beta=beta+probcut_margin_;
         sb::MoveList tactical;sb::generate_captures(p,tactical);
         std::array<int,256> tactical_scores{};
-        for(int i=0;i<tactical.size();++i)tactical_scores[i]=move_score(p,tactical[i],ttmove,ply,previous);
+        for(int i=0;i<tactical.size();++i)tactical_scores[i]=move_score(p,tactical[i],ttmove,ply,previous,style);
         for(int i=0;i<tactical.size();++i){
             int pick=i;for(int j=i+1;j<tactical.size();++j)if(tactical_scores[j]>tactical_scores[pick])pick=j;
             std::swap(tactical_scores[i],tactical_scores[pick]);std::swap(tactical[i],tactical[pick]);
@@ -473,7 +472,7 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         }
     }
     sb::MoveList moves;sb::generate_legal(p,moves);if(moves.empty())return check?-MATE+ply:0;
-    std::array<int,256> scores{};for(int i=0;i<moves.size();++i)scores[i]=move_score(p,moves[i],ttmove,ply,previous);
+    std::array<int,256> scores{};for(int i=0;i<moves.size();++i)scores[i]=move_score(p,moves[i],ttmove,ply,previous,style);
     int best=-INF;sb::Move bestmove=sb::Move::NO_MOVE;int searched=0;
     for(int i=0;i<moves.size();++i){
         int pick=i;for(int j=i+1;j<moves.size();++j)if(scores[j]>scores[pick])pick=j;
