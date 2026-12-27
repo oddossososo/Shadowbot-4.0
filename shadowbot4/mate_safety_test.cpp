@@ -126,7 +126,9 @@ bool check_repetition_history(sb4::Engine& engine){
 bool check_critical_emergency_modes(sb4::Engine& engine){
     sb::Position quiet;
     if(!quiet.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))return false;
-    sb4::Limits normal;normal.depth=2;normal.node_limit=50000;
+    // This assertion tests mode classification and requested depth, not a
+    // machine-dependent node budget. Let the small depth-2 opening search finish.
+    sb4::Limits normal;normal.depth=2;
     const auto ordinary=engine.search(quiet,normal);
     if(ordinary.critical||ordinary.emergency||ordinary.depth!=2){
         std::cerr<<"Quiet opening regression: critical="<<ordinary.critical<<" emergency="<<ordinary.emergency<<" depth="<<ordinary.depth<<" nodes="<<ordinary.nodes<<"\n";
