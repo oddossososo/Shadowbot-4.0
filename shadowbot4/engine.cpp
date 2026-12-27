@@ -565,6 +565,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     // is counted as survival only when the proof search completed and found
     // no forced mate for the opponent within five plies.
     int proof_budget=12000;
+    sb::Move sole_survival_candidate=sb::Move::NO_MOVE;
     for(int i=0;i<legal.size();++i){
         const auto m=legal[i];sb::Position child=root;sb::StateInfo st;
         if(!child.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle)){
@@ -572,17 +573,11 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         }
         const MateProof proof=forced_mate_within(child,child.side,5,proof_budget);
         if(proof==MateProof::Yes)++result.forced_loss_moves;
-        else if(proof==MateProof::No)++result.survival_moves;
+        else if(proof==MateProof::No){++result.survival_moves;sole_survival_candidate=m;}
         else ++result.survival_unknown;
     }
     if(result.survival_moves==1&&result.forced_loss_moves==legal.size()-1&&result.survival_unknown==0){
-        for(int i=0;i<legal.size();++i){
-            const auto m=legal[i];sb::Position child=root;sb::StateInfo st;
-            if(!child.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
-            if(forced_mate_within(child,child.side,0,proof_budget)==MateProof::No){
-                result.only_survival_move=m;break;
-            }
-        }
+        result.only_survival_move=sole_survival_candidate;
         result.only_survival_move_verified=result.only_survival_move.from>=0;
     }
     emergency_mode_=result.emergency;
