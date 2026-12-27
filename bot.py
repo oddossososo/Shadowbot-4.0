@@ -337,7 +337,24 @@ def choose(b,state):
    _MOVE_CHOICE.source = "opening-policy"
    return move
 
- # 3. Rebel Polyglot book is used for the first two full moves only.
+ # 3. Petrov's Defense: use the established 3.Nxe5 continuation.
+ # The exact move history guard prevents this policy from affecting unrelated
+ # positions that merely happen to share a similar piece placement.
+ petrov_line=[
+  chess.Move.from_uci("e2e4"),
+  chess.Move.from_uci("e7e5"),
+  chess.Move.from_uci("g1f3"),
+  chess.Move.from_uci("g8f6"),
+ ]
+ if (b.turn==chess.WHITE and len(b.move_stack)==4
+     and b.move_stack==petrov_line):
+  move=chess.Move.from_uci("f3e5")
+  if move in legal:
+   _MOVE_CHOICE.source="opening-policy"
+   LOG.info("Petrov opening policy selected 3.Nxe5")
+   return move
+
+ # 4. Rebel Polyglot book is used for the first two full moves only.
  # Missing/corrupt book entries fall through cleanly to the search engine.
  if len(b.move_stack)<BOOK_DEPTH*2 and b.occupied.bit_count()>7:
   try:
