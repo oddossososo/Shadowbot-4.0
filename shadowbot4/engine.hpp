@@ -19,6 +19,7 @@ namespace nnue3 = shadowbot::nnue3;
 namespace sb4 {
 // True when the side to move can deliver checkmate on its next move.
 bool opponent_has_mate_in_1(sb::Position position);
+int opening_rook_development_penalty(const sb::Position& p,sb::Color side);
 constexpr int INF=32000, MATE=30000, MAX_PLY=128;
 struct Limits {
     int depth=64, movetime_ms=0, wtime_ms=-1, btime_ms=-1, winc_ms=0, binc_ms=0, move_overhead_ms=50;
