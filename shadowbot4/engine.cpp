@@ -340,9 +340,14 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     }
     path_keys_[ply]=p.key;
     if(p.halfmove>=100||p.isInsufficientMaterial())return 0;
-    const bool check=p.in_check(p.side);const int stand=check?-INF:evaluate(p,acc);
+    const bool check=p.in_check(p.side);
+    sb::MoveList moves;
+    sb::generate_legal(p,moves);
+    // Terminal positions must be recognized before stand-pat beta cutoffs:
+    // a stalemated side has no legal move and the score is always a draw.
+    if(moves.empty())return check?-MATE+ply:0;
+    const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
-    sb::MoveList moves;sb::generate_legal(p,moves);
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
@@ -374,7 +379,6 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
         if(score>=beta) return beta;
         if(score>alpha) alpha=score;
     }
-    if(moves.empty())return check?-MATE+ply:0;
     return alpha;
 }
 int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int alpha,int beta,int ply,bool pv,const sb::Move& previous,const sb::Move& excluded){
