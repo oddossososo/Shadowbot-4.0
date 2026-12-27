@@ -349,7 +349,7 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     if(moves.empty())return check?-MATE+ply:0;
     const int stand=check?-INF:evaluate(p,acc);
     if(!check){if(stand>=beta)return beta;if(stand>alpha)alpha=stand;}
-    const auto style=dpe::derive(p);
+    const auto style=dpe::derive(p,{},static_cast<dpe::Mode>(playstyle_));
     std::array<int,256> scores{};
     for(int i=0;i<moves.size();++i){
         const auto& m=moves[i];
