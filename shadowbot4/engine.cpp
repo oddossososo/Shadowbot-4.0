@@ -365,7 +365,7 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
         if(score>=beta) return beta;
         if(score>alpha) alpha=score;
     }
-    if(check&&moves.empty())return -MATE+ply;
+    if(moves.empty())return check?-MATE+ply:0;
     return alpha;
 }
 int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int alpha,int beta,int ply,bool pv,const sb::Move& previous,const sb::Move& excluded){
