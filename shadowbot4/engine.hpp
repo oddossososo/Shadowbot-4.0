@@ -55,6 +55,7 @@ public:
     SearchResult search(sb::Position root,const Limits& limits);
     std::uint64_t perft(sb::Position& p,int depth) const { return sb::perft(p,depth); }
 private:
+    friend struct EngineTestAccess;
     struct Entry { std::uint64_t key=0; sb::Move move=sb::Move::NO_MOVE; std::int16_t score=0; std::uint8_t depth=0,flag=0; };
     std::vector<Entry> tt_;
     std::vector<std::pair<sb::Move,int>> root_scores_;
