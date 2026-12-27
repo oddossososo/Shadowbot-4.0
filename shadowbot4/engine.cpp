@@ -159,7 +159,7 @@ MateProof forced_mate_within(sb::Position& p,sb::Color attacker,int plies,int& b
 
 }
 bool opponent_has_mate_in_1(sb::Position position){return has_mate_in_one(position);}
-Engine::Engine(){resize_hash(64);new_game();}
+Engine::Engine(){accumulator_stack_.resize(MAX_PLY);resize_hash(64);new_game();}
 bool Engine::resize_hash(int mb){
     mb=std::clamp(mb,1,2048);
     const std::size_t bytes=std::size_t(mb)*1024u*1024u;
@@ -363,16 +363,16 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
         if(!check&&p.is_capture(m)&&!is_promotion(m)&&stand+victim_value(p,m)+200<alpha)continue;
         if(!check&&qply>=2&&p.is_capture(m)&&see(p,m)<-40)continue;
         std::optional<sb::Position> before;
-        std::optional<nnue3::Accumulator> child_acc;
-        if(net_.loaded){before.emplace(p);child_acc.emplace(acc);}
+        auto& child_acc=accumulator_stack_[ply+1];
+        if(net_.loaded){before.emplace(p);child_acc=acc;}
         sb::StateInfo st;
         if(!p.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
         const bool gives_check=p.in_check(p.side);
         if(!check&&!p.is_capture(m)&&!is_promotion(m)&&!(qply<2&&gives_check)){
             p.unmake_move(st);continue;
         }
-        if(net_.loaded)nnue3::update(net_,*before,p,*child_acc);
-        auto& next_acc=child_acc?*child_acc:acc;
+        if(net_.loaded)nnue3::update(net_,*before,p,child_acc);
+        auto& next_acc=net_.loaded?child_acc:acc;
         const int score=-quiescence(p,next_acc,-beta,-alpha,ply+1,qply+1,repetition_allowed);
         p.unmake_move(st);
         if(stop_.load())return alpha;
@@ -458,12 +458,12 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             const auto m=tactical[i];
             if(see(p,m)<probcut_margin_)continue;
             std::optional<sb::Position> before;
-            std::optional<nnue3::Accumulator> child_acc;
-            if(net_.loaded){before.emplace(p);child_acc.emplace(acc);}
+        auto& child_acc=accumulator_stack_[ply+1];
+        if(net_.loaded){before.emplace(p);child_acc=acc;}
             sb::StateInfo st;
             if(!p.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
-            if(net_.loaded)nnue3::update(net_,*before,p,*child_acc);
-            auto& next_acc=child_acc?*child_acc:acc;
+            if(net_.loaded)nnue3::update(net_,*before,p,child_acc);
+            auto& next_acc=net_.loaded?child_acc:acc;
             const int score=-search_node(p,next_acc,depth-4,-probcut_beta,-probcut_beta+1,ply+1,false,m);
             p.unmake_move(st);
             if(stop_.load(std::memory_order_relaxed))return static_eval;
@@ -484,12 +484,12 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         const int move_history=quiet?history_[mover][m.from][m.to]:0;
         const sb::Piece moved_piece=p.board[m.from];
         std::optional<sb::Position> before;
-        std::optional<nnue3::Accumulator> child_acc;
-        if(net_.loaded){before.emplace(p);child_acc.emplace(acc);}
+        auto& child_acc=accumulator_stack_[ply+1];
+        if(net_.loaded){before.emplace(p);child_acc=acc;}
         sb::StateInfo st;
         if(!p.make_move(m.from,m.to,m.promotion,st,m.ep,m.castle))continue;
-        if(net_.loaded)nnue3::update(net_,*before,p,*child_acc);
-        auto& next_acc=child_acc?*child_acc:acc;
+        if(net_.loaded)nnue3::update(net_,*before,p,child_acc);
+        auto& next_acc=net_.loaded?child_acc:acc;
         const bool gives_check=p.in_check(p.side);
 
         // Extended futility and history-leaf pruning. Only prune quiet,
