@@ -44,7 +44,7 @@ int main() {
         std::cerr << "quiescence scored stalemate as " << score << " instead of draw\n";
         return 4;
     }
-    const int fail_high_score = sb4::EngineTestAccess::qsearch(engine, position, -INF, -INF);
+    const int fail_high_score = sb4::EngineTestAccess::qsearch(engine, position, -sb4::INF, -sb4::INF);
     if (fail_high_score != 0) {
         std::cerr << "quiescence stand-pat cutoff hid stalemate: "
                   << fail_high_score << "\\n";
