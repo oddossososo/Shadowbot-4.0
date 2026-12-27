@@ -47,6 +47,11 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Fail fast on Python syntax errors
+        run: |
+          set -euo pipefail
+          python -m py_compile shadowbot4/generate_selfplay.py shadowbot4/train_nnue3.py shadowbot4/export_nnue3.py
+
       - name: Install build, chess and CPU PyTorch dependencies
         run: |
           set -euo pipefail

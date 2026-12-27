@@ -228,7 +228,12 @@ def generate(engine_path: str, output: Path, games: int, depth: int,
                         row["split"] = "validation" if game_order % 5 == 0 else "train"
                         merged.write(json.dumps(row, separators=(",", ":")) + "\n")
         temp_output.replace(output)
+    except BaseException:
+        # Preserve worker files on failure so completed games can be inspected
+        # and recovered; never silently discard partial self-play output.
+        raise
     else:
+        # Worker shards are only disposable after the merged dataset is committed.
         for part in parts:
             part.unlink(missing_ok=True)
     print(f"Parallel pure Shadowbot self-play complete: {games} games, {workers} workers", flush=True)
