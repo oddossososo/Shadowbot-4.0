@@ -442,14 +442,19 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
         p.unmake_move(st);if(stop_.load())return alpha;++searched;
         if(score>best){best=score;bestmove=m;}
         if(ply==0&&excluded.from<0)root_scores_.push_back({m,score});
-        if(score>alpha){
+        const bool raised_alpha=score>alpha;
+        if(raised_alpha){
             alpha=score;
             if(quiet&&ply<MAX_PLY)update_history_score(history_[mover][m.from][m.to],depth*depth*2);
+        }else if(quiet&&ply<MAX_PLY){
+            // A quiet move that cannot improve alpha receives a bounded penalty.
+            update_history_score(history_[mover][m.from][m.to],-(depth*depth));
+            if(previous.from>=0&&previous.to>=0)
+                update_history_score(continuation_[previous.to][m.to],-(depth*depth));
         }
         if(alpha>=beta){
             if(quiet&&ply<MAX_PLY){
                 if(m!=killers_[ply][0]){killers_[ply][1]=killers_[ply][0];killers_[ply][0]=m;}
-                update_history_score(history_[mover][m.from][m.to],depth*depth*2);
                 // A quiet move that failed before this cutoff move was less useful.
                 // Penalize it so future iterations search the cutoff move earlier.
                 for(int q=0;q<failed_quiet_count;++q){
@@ -465,7 +470,9 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
             }
             break;
         }
-        if(quiet&&failed_quiet_count<static_cast<int>(failed_quiets.size()))
+        // Only alpha-improving quiets are deferred for the cutoff malus above;
+        // non-improving quiets were already penalized exactly once.
+        if(quiet&&raised_alpha&&failed_quiet_count<static_cast<int>(failed_quiets.size()))
             failed_quiets[failed_quiet_count++]=m;
     }
     if(searched==0&&best==-INF)return static_eval;
