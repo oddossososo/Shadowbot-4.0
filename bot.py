@@ -515,7 +515,7 @@ def game(gid,botid):
    r.raise_for_status()
    LOG.info("Game stream connected: game=%s HTTP=%s content-type=%s",
             gid,r.status_code,r.headers.get("Content-Type","unknown"))
-   fen="startpos";color=None;last=-1;training_positions=[];hello_sent=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
+   fen="startpos";color=None;last=-1;training_positions=[];hello_attempted=False;current_board=chess.Board();opponent_name="unknown";speed="unknown";opponent_moves=[];audit_positions=[];last_opponent_ply=-1
    for e in iter_json_events(r,f"game {gid}"):
     event_type=e.get("type")
     LOG.info("Game stream event received: game=%s type=%s",gid,event_type or "unknown")
@@ -551,13 +551,17 @@ def game(gid,botid):
      if rated:
       welcome=RATED_ELO_REPLY
      else:
-      welcome="Shadowbot is playing at maximum strength by default. In Casual games, type !elo 100-3000 anytime to lower its strength, or !elo max for full power."
+      welcome="Hello! I'm Shadowbot 4.0. Good luck and have fun! ♟️"
      active_elo="maximum strength"
-     try:
-      post(f"/api/bot/game/{gid}/chat",data={"room":"player","text":welcome})
-      hello_sent=True
-     except Exception:
-      LOG.exception("Could not send Elo picker welcome: game=%s",gid)
+     # Exactly one greeting attempt per game. Do not retry from the move loop:
+     # a failed chat request must never produce a greeting after every move.
+     if not hello_attempted:
+      hello_attempted=True
+      try:
+       post(f"/api/bot/game/{gid}/chat",data={"room":"player","text":welcome})
+       LOG.info("Sent game-start greeting: game=%s",gid)
+      except Exception:
+       LOG.exception("Could not send game-start greeting: game=%s",gid)
      LOG.info("Game ready: game=%s bot_color=%s opponent=%s elo=%s",
               gid,"white" if color==chess.WHITE else "black",opponent_name,active_elo)
     elif event_type=="gameState":
@@ -644,16 +648,7 @@ def game(gid,botid):
       training_positions.append((b.fen(),m.uci()))
      else:
       LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
-     # UPDATED: Send the welcome after the first move, when Lichess chat is ready.
-     if not hello_sent:
-      try:
-       post(f"/api/bot/game/{gid}/chat", data={
-        "room": "player", "text": "Hello! I'm Shadowbot 3.0. Good luck and have fun! ♟️"
-       })
-       hello_sent=True
-       LOG.info("Sent first-move welcome: game=%s",gid)
-      except Exception:
-       LOG.exception("Could not send first-move welcome: game=%s",gid)
+
     except Exception:
      LOG.exception("Move failed: game=%s ply=%d",gid,n)
      break
