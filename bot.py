@@ -206,11 +206,15 @@ def _start_shadowbot_engine():
           str(nnue_path) if nnue_path is not None else "not found (handcrafted fallback)")
 
 def configure_elo_picker(limit_strength, elo=3000, game_id=None):
- """Apply Elo settings to the live UCI engine without changing standalone defaults."""
+ """Store game settings without starting the shared engine during game setup.
+
+ The legacy no-game form still applies immediately for explicit callers.
+ """
  global SHADOWBOT_PROCESS, CURRENT_ENGINE_ELO
  normalized=(bool(limit_strength),max(100,min(3000,int(elo))))
  if game_id is not None:
   GAME_ELO[game_id]=normalized
+  return
  with SHADOWBOT_LOCK:
   if SHADOWBOT_PROCESS is None:
    _start_shadowbot_engine()
