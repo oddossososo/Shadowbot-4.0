@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p training/artifacts
-          previous_run="$(gh run list --workflow overnight-train.yml --branch main --limit 20 --json databaseId --jq \"[.[] | select(.databaseId != ${GITHUB_RUN_ID}) | .databaseId][0] // empty\")"
+          previous_run="$(gh run list --workflow overnight-train.yml --branch main --limit 20 --json databaseId --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID}) | .databaseId][0] // empty")"
           if [[ -n "$previous_run" ]]; then
             mkdir -p /tmp/snn3-previous-run
             if gh run download "$previous_run" --name shadowbot4-snn3-training-results --dir /tmp/snn3-previous-run; then
