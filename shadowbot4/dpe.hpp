@@ -1,0 +1,94 @@
+#pragma once
+// Dynamic Playstyle Engine v1: bounded STAT controller.
+#include "movegen.hpp"
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+
+namespace sb4::dpe {
+struct StyleVector {
+    int aggression=50, risk_tolerance=50, tactical_urgency=50;
+    int defensive_caution=50, positional_pressure=50, king_safety=50;
+    int initiative=50, simplification=50, piece_activity=50, material_preservation=50;
+};
+struct OpponentProfile {
+    int aggression=50, tactical=50, defensive=50, risk_tolerance=50;
+};
+inline int clamp_weight(int v) noexcept { return std::clamp(v,0,100); }
+
+inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent={}) noexcept {
+    constexpr int values[6]={100,320,335,500,950,20000};
+    int balance=0, own_nonpawn=0, enemy_nonpawn=0;
+    for(int type=sb::KNIGHT;type<=sb::QUEEN;++type) {
+        const int own=std::popcount(p.piece_bb[p.side][type]);
+        const int enemy=std::popcount(p.piece_bb[~p.side][type]);
+        balance+=(own-enemy)*values[type];
+        own_nonpawn+=own; enemy_nonpawn+=enemy;
+    }
+    const bool ahead=balance>180, behind=balance< -180, checked=p.in_check(p.side);
+    const int enemy_king=p.king_square(~p.side), own_king=p.king_square(p.side);
+    int proximity=0, exposed=0;
+    if(enemy_king>=0) for(int type=sb::KNIGHT;type<=sb::QUEEN;++type) {
+        auto bb=p.piece_bb[p.side][type];
+        while(bb) {
+            const int sq=std::countr_zero(bb); bb&=bb-1;
+            const int d=std::max(std::abs(sb::file_of(sq)-sb::file_of(enemy_king)),
+                                 std::abs(sb::rank_of(sq)-sb::rank_of(enemy_king)));
+            if(d<=2) ++proximity;
+        }
+    }
+    if(own_king>=0) for(int df=-1;df<=1;++df) for(int dr=-1;dr<=1;++dr) {
+        const int f=sb::file_of(own_king)+df, r=sb::rank_of(own_king)+dr;
+        if(f>=0&&f<8&&r>=0&&r<8&&p.attacked(sb::make_square(f,r),~p.side)) ++exposed;
+    }
+    std::array<int,10> base{
+        clamp_weight(48+(behind?18:0)-(ahead?8:0)+proximity*5),
+        clamp_weight(45+(behind?24:0)-(ahead?12:0)),
+        clamp_weight(48+(checked?35:0)+proximity*4),
+        clamp_weight(48+(checked?35:0)+exposed*5),
+        clamp_weight(50+proximity*4),
+        clamp_weight(50+exposed*5-(checked?8:0)),
+        clamp_weight(50+proximity*5),
+        clamp_weight(50+(ahead?28:0)-(behind?12:0)),
+        clamp_weight(50+(own_nonpawn>enemy_nonpawn?4:0)),
+        clamp_weight(50+(behind?15:0)-(ahead?8:0))
+    };
+    base[0]=clamp_weight(base[0]+(opponent.defensive-50)/5-(opponent.aggression-50)/8);
+    base[1]=clamp_weight(base[1]+(opponent.tactical-50)/6);
+    base[2]=clamp_weight(base[2]+(opponent.tactical-50)/5);
+    base[3]=clamp_weight(base[3]+(opponent.aggression-50)/6);
+    base[4]=clamp_weight(base[4]+(opponent.defensive-50)/8);
+    base[9]=clamp_weight(base[9]-(opponent.risk_tolerance-50)/8);
+    std::array<int,10> stat=base;
+    for(int layer=0;layer<10;++layer) {
+        const int i=layer%10, j=(i+1)%10, k=(i+3)%10;
+        const int mixed=(2*stat[i]+stat[j]+base[k])/4;
+        const int curved=(mixed*(200-mixed))/100;
+        stat[i]=clamp_weight((3*mixed+curved)/4);
+    }
+    return {stat[0],stat[1],stat[2],stat[3],stat[4],
+            stat[5],stat[6],stat[7],stat[8],stat[9]};
+}
+inline int quiet_move_order_bonus(const sb::Position& p,const sb::Move& m,const StyleVector& s) noexcept {
+    if(m.from<0||m.to<0) return 0;
+    const auto piece=p.board[m.from];
+    if(!piece) return 0;
+    const int type=sb::type_of(piece);
+    const int center=7-(std::abs(3-sb::file_of(m.to))+std::abs(3-sb::rank_of(m.to)));
+    const int enemy_king=p.king_square(~p.side);
+    int bonus=(center*s.positional_pressure)/18;
+    if(enemy_king>=0&&type!=sb::PAWN&&type!=sb::KING) {
+        const int d=std::max(std::abs(sb::file_of(m.to)-sb::file_of(enemy_king)),
+                             std::abs(sb::rank_of(m.to)-sb::rank_of(enemy_king)));
+        if(d<=2) bonus+=(3-d)*s.aggression/5;
+    }
+    if(p.attacked(m.to,~p.side)&&!p.attacked(m.to,p.side)) {
+        constexpr int piece_values[6]={100,320,335,500,950,20000};
+        bonus-=(piece_values[type]*(100-s.risk_tolerance))/180;
+    }
+    if(p.in_check(p.side)) bonus+=(s.tactical_urgency+s.defensive_caution)/12;
+    return std::clamp(bonus,-120,120);
+}
+} // namespace sb4::dpe
