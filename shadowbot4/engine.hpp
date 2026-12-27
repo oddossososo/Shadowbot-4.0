@@ -42,7 +42,7 @@ public:
     void stop() noexcept { stop_.store(true,std::memory_order_relaxed); }
     bool set_eval_file(const std::string& path);
     void set_hybrid_eval(bool enabled,int hce_weight_percent);
-    void set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor);\n    void set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor);
+    void set_search_tuning(int rfp_margin,int probcut_margin,int singular_margin,int lmr_base,int lmr_divisor);
     const std::string& eval_file() const noexcept { return eval_file_; }
     bool nnue_loaded() const noexcept { return net_.loaded; }
     bool legacy2_loaded() const noexcept { return net_.legacy2; }
@@ -68,7 +68,9 @@ private:
     nnue3::Network net_{};
     std::string eval_file_;
     bool hybrid_eval_enabled_=false;
-    int hybrid_hce_weight_=25;\n    int rfp_margin_=105, probcut_margin_=120, singular_margin_=2, lmr_base_=1, lmr_divisor_=2;\n    std::array<int,MAX_PLY> static_eval_stack_{};
+    int hybrid_hce_weight_=25;
+    int rfp_margin_=105, probcut_margin_=120, singular_margin_=2, lmr_base_=1, lmr_divisor_=2;
+    std::array<int,MAX_PLY> static_eval_stack_{};
     std::atomic<bool> stop_{false};
     std::chrono::steady_clock::time_point deadline_{},soft_deadline_{},search_start_{};
     int normal_soft_budget_ms_=0;
