@@ -84,6 +84,10 @@ def score_game(candidate: str, baseline: str, candidate_options: dict[str, int],
                 config[options["hash"]] = hash_mb
             if "threads" in options:
                 config[options["threads"]] = 1
+            # Calibrate the hybrid evaluator consistently on both engines.
+            # HybridHCEWeight has no effect unless HybridEval is enabled.
+            if "hybrideval" in options:
+                config[options["hybrideval"]] = True
             if "ownbook" in options:
                 config[options["ownbook"]] = False
             engine.configure(config)
@@ -123,24 +127,43 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True, help="candidate Shadowbot UCI executable")
     parser.add_argument("--baseline", required=True, help="baseline Shadowbot UCI executable")
-    parser.add_argument("--parameters", type=Path, required=True, help="JSON UCI spin parameter bounds")
+    parser.add_argument("--config", type=Path, default=Path("calibration/spsa.json"),
+                        help="editable calibration settings JSON")
+    parser.add_argument("--parameters", type=Path, help="override the config's parameter file")
     parser.add_argument("--openings", type=Path, required=True, help="PGN of opening positions")
-    parser.add_argument("--output", type=Path, default=Path("spsa-results.jsonl"))
-    parser.add_argument("--iterations", type=int, default=100)
-    parser.add_argument("--pairs", type=int, default=4, help="paired opening positions per iteration")
-    parser.add_argument("--depth", type=int, default=8)
-    parser.add_argument("--hash-mb", type=int, default=64)
-    parser.add_argument("--seed", type=int, default=20261226)
-    parser.add_argument("--alpha", type=float, default=0.602)
-    parser.add_argument("--gamma", type=float, default=0.101)
-    parser.add_argument("--a", type=float, default=1.0)
-    parser.add_argument("--c", type=float, default=0.2)
+    parser.add_argument("--output", type=Path, help="override the config output path")
+    parser.add_argument("--iterations", type=int)
+    parser.add_argument("--pairs", type=int, help="paired opening positions per iteration")
+    parser.add_argument("--depth", type=int)
+    parser.add_argument("--hash-mb", type=int)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--alpha", type=float)
+    parser.add_argument("--gamma", type=float)
+    parser.add_argument("--a", type=float)
+    parser.add_argument("--c", type=float)
     args = parser.parse_args()
-    if args.iterations < 1 or args.pairs < 1 or args.depth < 1:
-        parser.error("iterations, pairs, and depth must be positive")
+
+    config = json.loads(args.config.read_text(encoding="utf-8"))
+    def configured(cli_value, key, default):
+        return cli_value if cli_value is not None else config.get(key, default)
+
+    args.iterations = configured(args.iterations, "iterations", 100)
+    args.pairs = configured(args.pairs, "pairs", 4)
+    args.depth = configured(args.depth, "depth", 8)
+    args.hash_mb = configured(args.hash_mb, "hash_mb", 64)
+    args.seed = configured(args.seed, "seed", 20261226)
+    args.alpha = configured(args.alpha, "alpha", 0.602)
+    args.gamma = configured(args.gamma, "gamma", 0.101)
+    args.a = configured(args.a, "a", 1.0)
+    args.c = configured(args.c, "c", 0.2)
+    parameter_path = args.parameters or (args.config.parent / config.get("parameters", "parameters.json"))
+    args.output = args.output or Path(config.get("output", "calibration/spsa-results.jsonl"))
+
+    if args.iterations < 1 or args.pairs < 1 or args.depth < 1 or args.hash_mb < 1:
+        parser.error("iterations, pairs, depth, and hash-mb must be positive")
 
     rng = random.Random(args.seed)
-    params = load_parameters(args.parameters)
+    params = load_parameters(parameter_path)
     openings = load_openings(args.openings, max(args.pairs, args.iterations * args.pairs))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     limit = chess.engine.Limit(depth=args.depth)

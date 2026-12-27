@@ -1,0 +1,11 @@
+{
+  "parameters": [
+    {
+      "name": "HybridHCEWeight",
+      "value": 25,
+      "minimum": 0,
+      "maximum": 50,
+      "step": 1
+    }
+  ]
+}

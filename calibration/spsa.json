@@ -1,0 +1,13 @@
+{
+  "parameters": "parameters.json",
+  "output": "calibration/spsa-results.jsonl",
+  "iterations": 100,
+  "pairs": 4,
+  "depth": 8,
+  "hash_mb": 64,
+  "seed": 20261226,
+  "alpha": 0.602,
+  "gamma": 0.101,
+  "a": 1.0,
+  "c": 1.0
+}
