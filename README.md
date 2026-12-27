@@ -44,6 +44,18 @@ The Python controller connects to Lichess using a BOT token stored in the LICHES
 
 The root Dockerfile builds shadowbot4/ in Release mode and starts bot.py with SHADOWBOT_ENGINE_PATH=/app/build-sb4/shadowbot4. A valid LICHESS_TOKEN must be configured in the deployment environment.
 
+## Playing philosophy
+
+Shadowbot uses an adaptive, position-driven playing style rather than a fixed aggressive, defensive, or positional mode. Its own search and evaluation choose the style of play required by each position:
+
+- Develop and contest the centre when the position calls for normal opening play.
+- Prefer concrete tactical gains and forcing continuations when calculation justifies them.
+- Improve piece activity and exploit durable weaknesses in quiet positions.
+- Prioritise king safety and accurate defensive resources when under pressure.
+- When ahead, favour sound conversion; when behind, seek the best practical counterplay without making unsound sacrifices.
+
+These are evaluation and testing goals, not hard-coded personality switches. Tactical correctness must outweigh stylistic preferences. The released engine has no runtime teacher dependency: all move selection is performed by Shadowbot's own search and evaluation. Any training data must follow the repository's documented provenance rules.
+
 ## Strength claims and development
 
 No Elo claim is made from a single game, a node-count benchmark, or training loss. Strength changes require reproducible paired matches with the same binary, time control, openings, and alternating colours, plus uncertainty reporting.
