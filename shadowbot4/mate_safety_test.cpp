@@ -101,6 +101,32 @@ bool check_passed_pawn_conversion(sb4::Engine& engine){
 }
 
 
+bool check_early_rook_development_penalty(){
+    sb::Position root;
+    const std::string opening="r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 4";
+    if(!root.set_fen(opening)){
+        std::cerr<<"Invalid Four Knights opening regression FEN\\n";return false;
+    }
+    if(sb4::opening_rook_development_penalty(root,sb::WHITE)!=0){
+        std::cerr<<"Undeviated home rooks should not be penalized\\n";return false;
+    }
+    if(!play(root,"a1b1")){
+        std::cerr<<"Could not apply the regression Rb1 move\\n";return false;
+    }
+    const int penalty=sb4::opening_rook_development_penalty(root,sb::WHITE);
+    if(penalty<20||penalty>40){
+        std::cerr<<"Blocked early rook move did not receive the expected small penalty: "<<penalty<<"\\n";return false;
+    }
+    sb::Position developed;
+    developed.set_fen(opening);
+    if(!play(developed,"c1f4")||
+       sb4::opening_rook_development_penalty(developed,sb::WHITE)!=0){
+        std::cerr<<"Penalty should disappear once the minor pieces are developed\\n";return false;
+    }
+    std::cout<<"Early blocked-rook development regression passed (penalty "<<penalty<<" cp)\\n";
+    return true;
+}
+
 bool check_repetition_history(sb4::Engine& engine){
     sb::Position root;
     if(!root.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"))return false;
@@ -150,5 +176,6 @@ int main(){
     ok=randomized_search_legality(engine)&&ok;
     ok=check_passed_pawn_conversion(engine)&&ok;
     ok=check_repetition_history(engine)&&ok;
+    ok=check_early_rook_development_penalty()&&ok;
     return ok?0:1;
 }
