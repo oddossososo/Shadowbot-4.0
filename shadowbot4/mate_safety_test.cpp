@@ -148,6 +148,15 @@ bool check_critical_emergency_modes(sb4::Engine& engine){
         return false;
     }
     std::cout<<"Critical +1 ply and temporary emergency-mode regression passed\n";
+    sb::Position winning;
+    if(!winning.set_fen("4k3/8/8/8/8/8/8/3QK3 w - - 0 1"))return false;
+    sb4::Limits ahead;ahead.depth=2;ahead.node_limit=50000;
+    const auto guarded=engine.search(winning,ahead);
+    if(!guarded.winning_guard){
+        std::cerr<<"Winning position failed to activate opponent-counterplay guard\\n";
+        return false;
+    }
+    std::cout<<"Critical/emergency and winning-position integrity regressions passed\\n";
     return true;
 }
 
