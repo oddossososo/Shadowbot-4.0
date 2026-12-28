@@ -71,8 +71,8 @@ int main() {
     }
 
     sb::Position promotion_position, promotion_block_position;
-    if (!promotion_position.set_fen("4k3/8/8/8/8/3K4/4N1pq/R7 w - - 0 34") ||
-        !promotion_block_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R7 w k - 0 34")) {
+    if (!promotion_position.set_fen("4k3/8/8/8/8/3K4/4N1p1/R1B4q w - - 0 34") ||
+        !promotion_block_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R1B5 w k - 0 34")) {
         std::cerr << "invalid passed-pawn promotion regression FEN\n";
         return 7;
     }
