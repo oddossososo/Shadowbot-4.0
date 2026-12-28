@@ -59,6 +59,17 @@ int main() {
         return 6;
     }
 
+    sb4::Limits search_limits;
+    search_limits.depth=3;
+    search_limits.node_limit=50000;
+    search_limits.last_own_move=last;
+    search_limits.has_last_own_move=true;
+    const auto search_result=engine.search(attacked,search_limits);
+    if(search_result.best==reversal){
+        std::cerr << "root selection still chose the queen-hanging rook reversal\n";
+        return 15;
+    }
+
     sb::Position promotion_position;
     if (!promotion_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R7 w k - 0 34")) {
         std::cerr << "invalid passed-pawn promotion regression FEN\n";
