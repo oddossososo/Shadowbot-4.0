@@ -511,6 +511,36 @@ int Engine::see(sb::Position p,const sb::Move& first)const{
     while(depth>0){gain[depth-1]=-std::max(-gain[depth-1],gain[depth]);--depth;}
     return gain[0];
 }
+int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& move,
+                                     const sb::Move& last_own_move,bool has_last_own_move) const {
+    sb::Position child=root;
+    sb::StateInfo state;
+    if(!child.make_move(move.from,move.to,move.promotion,state,move.ep,move.castle))
+        return 2000;
+
+    int penalty=0;
+    sb::MoveList replies;
+    sb::generate_legal(child,replies);
+    for(int i=0;i<replies.size();++i){
+        const auto& reply=replies[i];
+        if(!child.is_capture(reply) || child.board[reply.to]==sb::EMPTY)continue;
+        const auto victim=sb::type_of(child.board[reply.to]);
+        if(victim!=sb::QUEEN && victim!=sb::ROOK)continue;
+        const int exchange=see(child,reply);
+        if(exchange<0)continue;
+
+        const int major_loss=victim==sb::QUEEN?750:300;
+        penalty=std::min(1200,penalty+major_loss+std::clamp(exchange/2,0,250));
+    }
+
+    // Penalize immediate reversals such as Ra1-b1-a1 when they neither
+    // capture nor give check. Tactical necessities are left untouched.
+    if(has_last_own_move && move.from==last_own_move.to && move.to==last_own_move.from &&
+       !root.is_capture(move) && !is_promotion(move) && !child.in_check(child.side)){
+        penalty+=65;
+    }
+    return penalty;
+}
 int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous,const dpe::StyleVector& style)const{
     if(m==ttmove)return 3000000;
     if(is_promotion(m))return 2000000+VALUE[m.promotion];
@@ -909,7 +939,22 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         if(it==all_root_scores.end())all_root_scores.push_back(item);else it->second=item.second;
     }};
     merge_scores(completed_root_scores);
-    merge_scores(root_scores_);
+    // Never let a partially searched, interrupted iteration overwrite scores
+    // from the last fully completed iteration.
+    if(completed_root_scores.empty())merge_scores(root_scores_);
+
+    // Verify immediate major-piece captures and discourage pointless two-ply
+    // reversals before selecting the root move.
+    for(auto& item:all_root_scores){
+        item.second-=root_move_safety_penalty(root,item.first,
+                                              limits.last_own_move,limits.has_last_own_move);
+    }
+    if(!all_root_scores.empty()){
+        const auto best_root=std::max_element(all_root_scores.begin(),all_root_scores.end(),
+            [](const auto& a,const auto& b){return a.second<b.second;});
+        result.best=best_root->first;
+        result.score=best_root->second;
+    }
 
     // A proven forced mate outranks every positional score and must never be
     // replaced by the Elo-limited picker or the defensive survival override.
