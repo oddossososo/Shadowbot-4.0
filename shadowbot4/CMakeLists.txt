@@ -98,6 +98,10 @@ add_executable(shadowbot4_dpe_test dpe_test.cpp)
 target_link_libraries(shadowbot4_dpe_test PRIVATE shadowbot4_core)
 add_test(NAME shadowbot4_dynamic_playstyle COMMAND shadowbot4_dpe_test)
 
+add_executable(shadowbot4_opening_development_test opening_development_test.cpp)
+target_link_libraries(shadowbot4_opening_development_test PRIVATE shadowbot4_core)
+add_test(NAME shadowbot4_opening_development COMMAND shadowbot4_opening_development_test)
+
 add_executable(shadowbot4_endgame_tactical_test endgame_tactical_test.cpp)
 target_link_libraries(shadowbot4_endgame_tactical_test PRIVATE shadowbot4_core)
 add_test(NAME shadowbot4_endgame_tactical_suite COMMAND shadowbot4_endgame_tactical_test)
@@ -112,5 +116,6 @@ set_tests_properties(
   shadowbot4_qsearch_stalemate_draw
   shadowbot4_dynamic_playstyle
   shadowbot4_endgame_tactical_suite
+  shadowbot4_opening_development
   PROPERTIES TIMEOUT 300
 )
