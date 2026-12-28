@@ -523,6 +523,13 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
     sb::generate_legal(child,replies);
     for(int i=0;i<replies.size();++i){
         const auto& reply=replies[i];
+        if(is_promotion(reply)){
+            // A legal immediate promotion is a concrete tactical emergency.
+            // Even a capturable promotion creates a forcing tempo and can
+            // overload the only available blocker/recapturing piece.
+            penalty=std::min(1400,penalty+700);
+            continue;
+        }
         if(!child.is_capture(reply) || child.board[reply.to]==sb::EMPTY)continue;
         const auto victim=sb::type_of(child.board[reply.to]);
         if(victim!=sb::QUEEN && victim!=sb::ROOK)continue;
@@ -530,7 +537,7 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
         if(exchange<0)continue;
 
         const int major_loss=victim==sb::QUEEN?750:300;
-        penalty=std::min(1200,penalty+major_loss+std::clamp(exchange/2,0,250));
+        penalty=std::min(1400,penalty+major_loss+std::clamp(exchange/2,0,250));
     }
 
     // Penalize immediate reversals such as Ra1-b1-a1 when they neither
