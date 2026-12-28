@@ -96,6 +96,34 @@ inline StyleVector derive(const sb::Position& p,const OpponentProfile& opponent=
         stat[6]=clamp_weight(stat[6]+(level?6:(clearly_behind?3:(clearly_ahead?-4:0))));
         stat[7]=clamp_weight(stat[7]-(level?5:0));
     }
+    if(mode==Mode::BalancedPlus) {
+        // Three-zone Balanced+ response, driven by a root-perspective centipawn score.
+        // The neutral band deliberately leaves the adaptive STAT vector untouched.
+        if(eval_cp>150) {
+            stat[0]=clamp_weight(stat[0]-12);  // reduce speculative aggression
+            stat[1]=clamp_weight(stat[1]-18);  // avoid unnecessary risk
+            stat[2]=clamp_weight(stat[2]+8);
+            stat[3]=clamp_weight(stat[3]+18);
+            stat[4]=clamp_weight(stat[4]+8);
+            stat[5]=clamp_weight(stat[5]+22); // secure the king
+            stat[6]=clamp_weight(stat[6]-4);
+            stat[7]=clamp_weight(stat[7]+30); // welcome sound trades
+            stat[8]=clamp_weight(stat[8]+8);
+            stat[9]=clamp_weight(stat[9]+22); // preserve the material edge
+        } else if(eval_cp>=-200 && eval_cp< -30) {
+            // Balanced+ counterplay profile: approximately 80/100 aggression.
+            stat[0]=clamp_weight(std::max(stat[0],80));
+            stat[1]=clamp_weight(std::max(stat[1],78));
+            stat[2]=clamp_weight(std::max(stat[2],82));
+            stat[3]=clamp_weight(std::min(stat[3],42));
+            stat[4]=clamp_weight(std::max(stat[4],74));
+            stat[5]=clamp_weight(std::min(stat[5],52));
+            stat[6]=clamp_weight(std::max(stat[6],82));
+            stat[7]=clamp_weight(std::min(stat[7],38));
+            stat[8]=clamp_weight(std::max(stat[8],84));
+            stat[9]=clamp_weight(std::min(stat[9],50));
+        }
+    }
     return {stat[0],stat[1],stat[2],stat[3],stat[4],
             stat[5],stat[6],stat[7],stat[8],stat[9]};
 }
