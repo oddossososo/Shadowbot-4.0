@@ -90,7 +90,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
                     score -= 35;
             }
         }
-        // Penalize losing both original rights while the king remains on e1/e8.
+        // Penalize forfeited original castling rights before the king has castled.
         if (!castled && has_queen(p, c) && has_queen(p, enemy)) {
             const unsigned mask = c == sb::WHITE ? 3u : 12u;
             if ((p.castling & mask) != mask) score -= 45;
@@ -161,15 +161,14 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
         const int last = king_side ? 7 : 2;
         int damage = 0;
         for (int f = first; f <= last; ++f) {
-            int pawn_sq = -1;
+            int shield_rank = 8;
             for (int r = 0; r < 8; ++r) {
                 const auto q = p.board[sb::make_square(f, r)];
-                if (q && sb::color_of(q) == c && sb::type_of(q) == sb::PAWN) {
-                    pawn_sq = sb::make_square(f, r); break;
-                }
+                if (q && sb::color_of(q) == c && sb::type_of(q) == sb::PAWN)
+                    shield_rank = std::min(shield_rank, rr(c, sb::make_square(f, r)));
             }
-            if (pawn_sq < 0) damage += 25;
-            else if (rr(c, pawn_sq) > 1) damage += 20;
+            if (shield_rank == 8) damage += 25;
+            else if (shield_rank > 1) damage += 20;
         }
         score -= std::min(75, damage);
     }
