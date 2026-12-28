@@ -619,22 +619,14 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     const bool check=p.in_check(p.side);
     // Conversion mode searches the opponent's defensive resources more fully
     // while the root side is clearly winning, rather than pruning counterplay.
-    int guard_eval=0;
-    bool guard_eval_ready=false;
-    bool protect_opponent_counterplay=false;
-    if(depth<=0){
-        guard_eval=evaluate(p,acc);
-        guard_eval_ready=true;
-        protect_opponent_counterplay=(p.side!=root_side_ && guard_eval < -150);
-        if(!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply,0,repetition_allowed);
-        depth=1;
-    }
+    const bool protect_opponent_counterplay=(p.side!=root_side_ && root_eval_cp_>150);
+    if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply,0,repetition_allowed);
+    if(depth<=0&&protect_opponent_counterplay)depth=1;
     const int original_alpha=alpha;Entry& entry=tt_[p.key%tt_.size()];sb::Move ttmove=sb::Move::NO_MOVE;
     int tt_depth=-1,tt_score=0;
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
-    const int static_eval=guard_eval_ready?guard_eval:evaluate(p,acc);
-    protect_opponent_counterplay=(p.side!=root_side_ && static_eval < -150);
+    const int static_eval=evaluate(p,acc);
     const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
@@ -825,6 +817,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
     root_side_=root.side;
     const int root_static_eval=evaluate(root,root_acc);
+    root_eval_cp_=root_static_eval;
     const auto intelligence=dpi::analyze(root,root_static_eval,0,opponent_model_.profile());
     root_intelligence_=intelligence;
     result.critical=critical_position(root,legal)||intelligence.criticality>=65;
