@@ -12,10 +12,10 @@ class TablebaseTests(unittest.TestCase):
         tablebase.clear_tablebase_cache()
 
     @patch("tablebase._SESSION.get")
-    def test_winning_seven_piece_position_selects_fastest_win(self, get):
-        board = chess.Board("8/8/8/8/8/2k5/2q2PP1/K1R4R w - - 99 1")
-        # Seven pieces: K+2R+2P vs K+Q. Categories are opponent POV.
-        self.assertEqual(len(board.piece_map()), 7)
+    def test_winning_six_piece_position_selects_fastest_win(self, get):
+        board = chess.Board("8/8/8/8/8/2k5/2q2P2/K1R4R w - - 99 1")
+        # Six pieces: K+2R+P vs K+Q. Categories are opponent POV.
+        self.assertEqual(len(board.piece_map()), 6)
         legal = list(board.legal_moves)
         self.assertGreaterEqual(len(legal), 3)
         get.return_value = Mock(
@@ -30,6 +30,13 @@ class TablebaseTests(unittest.TestCase):
         self.assertEqual(move, legal[2])
         get.assert_called_once()
         self.assertEqual(get.call_args.kwargs["timeout"], 0.45)
+
+    @patch("tablebase._SESSION.get")
+    def test_seven_piece_position_skips_lichess_api(self, get):
+        board = chess.Board("8/8/8/8/8/2k5/2q2PP1/K1R4R w - - 0 1")
+        self.assertEqual(len(board.piece_map()), 7)
+        self.assertIsNone(tablebase.get_online_tablebase_move(board, {"wtime": 10000}))
+        get.assert_not_called()
 
     @patch("tablebase._SESSION.get")
     def test_avoids_cursed_win_for_opponent_near_50_move_rule(self, get):
