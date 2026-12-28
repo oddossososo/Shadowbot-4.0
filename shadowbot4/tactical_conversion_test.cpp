@@ -17,9 +17,9 @@ int main() {
     engine.set_eval_file("");
 
     sb::Position previous, attacked, safe;
-    if (!previous.set_fen("r3k2r/pppp1pp1/8/7p/6Q1/8/PPPP1PPP/R3K2R w KQkq - 0 30") ||
-        !attacked.set_fen("r3k2r/pppp1pp1/8/7p/6Q1/8/PPPP1PPP/1R2K2R w Kkq - 1 30") ||
-        !safe.set_fen("r3k2r/pppp1pp1/8/8/6Q1/8/PPPP1PPP/1R2K2R w Kkq - 1 30")) {
+    if (!previous.set_fen("4k2r/pppp1pp1/8/7p/6Q1/8/PPPP1PPP/R3K2R w KQk - 0 30") ||
+        !attacked.set_fen("4k2r/pppp1pp1/8/7p/6Q1/8/PPPP1PPP/1R2K2R w Kk - 1 30") ||
+        !safe.set_fen("4k2r/pppp1pp1/8/8/6Q1/8/PPPP1PPP/1R2K2R w Kk - 1 30")) {
         std::cerr << "invalid tactical-safety regression FEN\n";
         return 1;
     }
