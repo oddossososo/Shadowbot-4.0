@@ -115,6 +115,55 @@ bool clear_pawn_path(const sb::Position& p,sb::Color side,int sq){
     return true;
 }
 
+
+int opening_development_terms_white(const sb::Position& p){
+    if(p.fullmove>10)return 0;
+    int phase=0;
+    for(int side=0;side<2;++side){
+        phase+=__builtin_popcountll(p.piece_bb[side][sb::KNIGHT]);
+        phase+=__builtin_popcountll(p.piece_bb[side][sb::BISHOP]);
+        phase+=2*__builtin_popcountll(p.piece_bb[side][sb::ROOK]);
+        phase+=4*__builtin_popcountll(p.piece_bb[side][sb::QUEEN]);
+    }
+    if(phase<16)return 0; // only apply while the position is still in the opening.
+    int score=0;
+    for(int side=0;side<2;++side){
+        const auto color=side==0?sb::WHITE:sb::BLACK;
+        const int sign=side==0?1:-1;
+        const int home=color==sb::WHITE?0:7;
+        const int pawn_home=color==sb::WHITE?1:6;
+        const int king=p.king_square(color);
+        const bool castled=king>=0 && sb::rank_of(king)==home &&
+            (sb::file_of(king)==2 || sb::file_of(king)==6);
+        if(castled){
+            score+=sign*42;
+            continue;
+        }
+        bool minor_on_back_rank=false;
+        int developed=0;
+        for(int type:{int(sb::KNIGHT),int(sb::BISHOP)}){
+            for(int sq=0;sq<64;++sq){
+                const auto pc=p.board[sq];
+                if(!pc||sb::color_of(pc)!=color||int(sb::type_of(pc))!=type)continue;
+                if(sb::rank_of(sq)==home)minor_on_back_rank=true;
+                else ++developed;
+            }
+        }
+        if(minor_on_back_rank){
+            score-=sign*45;
+            score+=sign*std::min(2,developed)*20;
+            for(int file:{0,1,6,7}){
+                const auto pc=p.board[sb::make_square(file,pawn_home)];
+                if(pc && sb::color_of(pc)==color && sb::type_of(pc)==sb::PAWN)
+                    score-=sign*30;
+            }
+        } else {
+            score+=sign*std::min(4,developed)*20;
+        }
+    }
+    return score;
+}
+
 // Extra endgame knowledge is deliberately kept outside the NNUE and is
 // applied identically with the network enabled or disabled.
 int endgame_terms_white(const sb::Position& p){
@@ -413,6 +462,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     const int blend_weight=std::clamp(hybrid_hce_weight_,0,50);
     if(net_.loaded && (!hybrid_eval_enabled_ || blend_weight==0)){
         int score=nnue3::evaluate(net_,p,&acc);
+        score+=p.side==sb::WHITE?opening_development_terms_white(p):-opening_development_terms_white(p);
         score=apply_endgame_knowledge(p,score);
         if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
         return score;
@@ -483,6 +533,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
         const int nnue=nnue3::evaluate(net_,p,&acc);
         score=(nnue*(100-blend_weight)+hce*blend_weight)/100;
     }
+    score+=p.side==sb::WHITE?opening_development_terms_white(p):-opening_development_terms_white(p);
     score=apply_endgame_knowledge(p,score);
     if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
     return score;
