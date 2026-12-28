@@ -969,6 +969,8 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     // Verify immediate major-piece captures and discourage pointless two-ply
     // reversals before selecting the root move.
     for(auto& item:all_root_scores){
+        // Tactical root safeguards must never downgrade a proven mate score.
+        if(item.second>MATE-MAX_PLY)continue;
         item.second-=root_move_safety_penalty(root,item.first,
                                               limits.last_own_move,limits.has_last_own_move);
     }
