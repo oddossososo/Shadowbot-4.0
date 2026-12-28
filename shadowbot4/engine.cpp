@@ -18,6 +18,14 @@ int victim_value(const sb::Position& p,const sb::Move& m){
     if(!p.is_capture(m)||p.board[m.to]==sb::EMPTY)return 0;
     return VALUE[sb::type_of(p.board[m.to])];
 }
+int material_balance_cp(const sb::Position& p,sb::Color side){
+    constexpr int material[6]={100,320,335,500,950,0};
+    int balance=0;
+    for(int type=sb::PAWN;type<=sb::QUEEN;++type)
+        balance+=(__builtin_popcountll(p.piece_bb[side][type])-
+                  __builtin_popcountll(p.piece_bb[~side][type]))*material[type];
+    return balance;
+}
 int center_bonus(int sq){const int f=sb::file_of(sq),r=sb::rank_of(sq);return 7-(std::abs(3-f)+std::abs(3-r));}
 void update_history_score(int& value,int bonus){
     bonus=std::clamp(bonus,-2048,2048);
@@ -513,7 +521,8 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
     if(is_promotion(m))return 2000000+VALUE[m.promotion];
     if(p.is_capture(m)){
         const int see_score=see(p,m);
-        return 1000000+victim_value(p,m)*16-VALUE[sb::type_of(p.board[m.from])]+see_score*8;
+        const int trade_bonus=(material_balance_cp(p,p.side)>=150 && see_score>=-20)?1800:0;
+        return 1000000+victim_value(p,m)*16-VALUE[sb::type_of(p.board[m.from])]+see_score*8+trade_bonus;
     }
     if(ply<MAX_PLY&&m==killers_[ply][0])return 900000;
     if(ply<MAX_PLY&&m==killers_[ply][1])return 850000;
@@ -552,7 +561,8 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
-    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,stand);
+    const int style_eval=p.side==root_side_?stand:-stand;
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,style_eval);
     style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
     style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
     style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
@@ -607,22 +617,22 @@ int Engine::search_node(sb::Position& p,nnue3::Accumulator& acc,int depth,int al
     }
     path_keys_[ply]=p.key;
     const bool check=p.in_check(p.side);
-    // A winning score is not permission to assume the opponent has no resources.
-    // On opponent turns, retain quiet alternatives by disabling selective pruning.
-    constexpr bool protect_opponent_counterplay=false; // Disabled: regression-tested rollback of PR #43 guard.
+    // Conversion mode searches the opponent's defensive resources more fully
+    // while the root side is clearly winning, rather than pruning counterplay.
+    bool protect_opponent_counterplay=false;
     if(depth<=0&&!protect_opponent_counterplay)return quiescence(p,acc,alpha,beta,ply,0,repetition_allowed);
-    // Give the opponent one extra ply while ahead so quiet defensive resources
-    // are searched instead of disappearing at the normal horizon.
     if(depth<=0&&protect_opponent_counterplay)depth=1;
     const int original_alpha=alpha;Entry& entry=tt_[p.key%tt_.size()];sb::Move ttmove=sb::Move::NO_MOVE;
     int tt_depth=-1,tt_score=0;
     if(entry.key==p.key){ttmove=entry.move;tt_depth=entry.depth;tt_score=score_from_tt(entry.score,ply);if(excluded.from<0&&entry.depth>=depth&&!pv&&!protect_opponent_counterplay){const int v=tt_score;if(entry.flag==0)return v;if(entry.flag==1&&v<=alpha)return v;if(entry.flag==2&&v>=beta)return v;}}
     if(!protect_opponent_counterplay&&depth>=4&&ttmove.from<0&&!check)--depth;
     const int static_eval=evaluate(p,acc);
+    protect_opponent_counterplay=(p.side!=root_side_ && static_eval < -150);
     const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
-    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,static_eval);
+    const int style_eval=p.side==root_side_?static_eval:-static_eval;
+    auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,style_eval);
     style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
     style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
     style.defensive_caution=dpe::clamp_weight(style.defensive_caution+(tactical_profile.style==dpi::Style::Survival?12:0));
@@ -806,6 +816,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     SearchResult result;sb::MoveList legal;sb::generate_legal(root,legal);if(legal.empty())return result;result.best=legal[0];
     
     nnue3::Accumulator root_acc{};if(net_.loaded)nnue3::refresh(net_,root,root_acc);
+    root_side_=root.side;
     const int root_static_eval=evaluate(root,root_acc);
     const auto intelligence=dpi::analyze(root,root_static_eval,0,opponent_model_.profile());
     root_intelligence_=intelligence;
