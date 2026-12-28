@@ -957,31 +957,90 @@ int evaluate(const sb::Position& b) {
         (king_middlegame_score * phase +
          king_endgame_score * (MAX_PHASE - phase)) / MAX_PHASE;
 
-    // Mobility counts safe pseudo-legal destinations for non-pawn pieces.
-    // It is a separate tunable term for offline teacher fitting.
+    // Mobility and coordinated-piece intelligence share one attack-map pass.
+    // Keep these bonuses deliberately small: they complement, rather than
+    // replace, tactical search and the NNUE's learned positional evaluation.
     int mobility[2]{};
+    std::uint64_t attacked_squares[2]{};
+    std::uint64_t defended_squares[2]{};
+    int king_zone_attackers[2]{};
     for (int i = 0; i < 64; ++i) {
         const sb::Square square(i);
         const sb::PieceView piece = b.at(square);
         if (piece == sb::EMPTY) continue;
         const int type = static_cast<int>(piece.type());
         if (type < 1 || type > 4) continue;
-        std::uint64_t mask = 0;
-        if (type == 1) mask = sb::attacks::knight(square);
-        else if (type == 2) mask = sb::attacks::bishop(square, b.occ());
-        else if (type == 3) mask = sb::attacks::rook(square, b.occ());
-        else mask = sb::attacks::bishop(square, b.occ()) |
-                    sb::attacks::rook(square, b.occ());
-        mask &= ~b.us(piece.color());
+        std::uint64_t attacks = 0;
+        if (type == 1) attacks = sb::attacks::knight(square);
+        else if (type == 2) attacks = sb::attacks::bishop(square, b.occ());
+        else if (type == 3) attacks = sb::attacks::rook(square, b.occ());
+        else attacks = sb::attacks::bishop(square, b.occ()) |
+                       sb::attacks::rook(square, b.occ());
         const int side = piece.color() == sb::Color::WHITE ? 0 : 1;
-        mobility[side] += __builtin_popcountll(mask);
+        attacked_squares[side] |= attacks;
+        defended_squares[side] |= attacks & b.us(piece.color());
+
+        // Count distinct friendly pieces contributing pressure to the enemy
+        // king zone. This is positional guidance, never proof of a forced mate.
+        const int enemy_king = king_square[1 - side];
+        if (enemy_king >= 0) {
+            const std::uint64_t king_zone =
+                sb::attacks::king(sb::Square(enemy_king)) |
+                (std::uint64_t{1} << enemy_king);
+            if (attacks & king_zone) ++king_zone_attackers[side];
+        }
+
+        const std::uint64_t mobility_mask = attacks & ~b.us(piece.color());
+        mobility[side] += __builtin_popcountll(mobility_mask);
     }
+
+    int synergy_score = 0;
+    for (int side = 0; side < 2; ++side) {
+        const int sign = side == 0 ? 1 : -1;
+        int protected_pieces = 0;
+        for (int sq = 0; sq < 64; ++sq) {
+            const sb::PieceView piece = b.at(sb::Square(sq));
+            if (piece == sb::EMPTY || (piece.color() == sb::Color::WHITE ? 0 : 1) != side)
+                continue;
+            const int type = static_cast<int>(piece.type());
+            // Reward useful support for minor and major pieces, not pawns or kings.
+            if (type >= 1 && type <= 4 &&
+                (defended_squares[side] & (std::uint64_t{1} << sq)))
+                protected_pieces += (type == 3 || type == 4) ? 2 : 1;
+        }
+        synergy_score += sign * std::min(18, protected_pieces * 3);
+
+        const int enemy_king = king_square[1 - side];
+        if (enemy_king >= 0 && king_zone_attackers[side] >= 2) {
+            const std::uint64_t king_zone =
+                sb::attacks::king(sb::Square(enemy_king)) |
+                (std::uint64_t{1} << enemy_king);
+            const int controlled_escape_squares =
+                __builtin_popcountll(attacked_squares[side] & king_zone);
+            // Small coordination bonus for multiple attackers covering the zone.
+            synergy_score += sign *
+                (std::min(4, king_zone_attackers[side] - 1) * 4 +
+                 std::min(6, controlled_escape_squares) * 2);
+        }
+    }
+
     const int mobility_score = mobility[0] - mobility[1];
     score += pawn_structure_score * eval_weights.pawn_structure / 1000;
     score += king_safety_score * eval_weights.king_safety / 1000;
     score += mobility_score * eval_weights.mobility;
     score += knight_outpost_score * eval_weights.knight_outpost / 1000;
-    if (nnue_network.loaded) return nnue::evaluate(nnue_network, b, &nnue_acc_stack[std::clamp(native_move_top, 0, MAX_PLY + 7)]) * eval_weights.nnue / 1000;
+    // Add the same small handcrafted residual whether NNUE is enabled or not.
+    // Proven mate scores still come exclusively from the search.
+    if (nnue_network.loaded) {
+        const int nnue_score =
+            nnue::evaluate(nnue_network, b,
+                &nnue_acc_stack[std::clamp(native_move_top, 0, MAX_PLY + 7)]) *
+            eval_weights.nnue / 1000;
+        const int stm_synergy =
+            b.sideToMove() == sb::Color::WHITE ? synergy_score : -synergy_score;
+        return nnue_score + stm_synergy;
+    }
+    score += synergy_score;
     return b.sideToMove() == sb::Color::WHITE ? score : -score;
 }
 
