@@ -18,7 +18,7 @@ int main(){
     sb::Position start,developed,castled,wing_push;
     if(!start.set_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1") ||
        !developed.set_fen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3") ||
-       !castled.set_fen("r1bq1rk1/pppp1ppp/2n2n2/4p3/4P3/5N2/PPPP1PPP/RNBQ1RK1 w - - 4 5") ||
+       !castled.set_fen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 4 5") ||
        !wing_push.set_fen("rnbqkbnr/pppppppp/8/8/7P/8/PPPPPPP1/RNBQKBNR b KQkq - 0 1")){
         std::cerr<<"opening test FEN invalid\n";return 1;
     }
