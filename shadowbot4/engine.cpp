@@ -1,7 +1,9 @@
 #include "engine.hpp"
 #include "dpe.hpp"
+#include "attacks.hpp"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <new>
 #include <optional>
@@ -80,6 +82,198 @@ int passed_pawn_race_bonus(const sb::Position& p,sb::Color side){
         bonus+=std::max(0,value);
     }
     return bonus;
+}
+
+int chebyshev_distance(int a,int b){
+    return std::max(std::abs(sb::file_of(a)-sb::file_of(b)),
+                    std::abs(sb::rank_of(a)-sb::rank_of(b)));
+}
+bool passed_pawn(const sb::Position& p,sb::Color side,int sq){
+    const int file=sb::file_of(sq),rank=sb::rank_of(sq);
+    for(int q=0;q<64;++q){
+        const auto pc=p.board[q];
+        if(!pc||sb::color_of(pc)==side||sb::type_of(pc)!=sb::PAWN)continue;
+        if(std::abs(sb::file_of(q)-file)>1)continue;
+        if(side==sb::WHITE?sb::rank_of(q)>rank:sb::rank_of(q)<rank)return false;
+    }
+    return true;
+}
+bool clear_pawn_path(const sb::Position& p,sb::Color side,int sq){
+    const int file=sb::file_of(sq),rank=sb::rank_of(sq);
+    const int step=side==sb::WHITE?1:-1;
+    const int promotion_rank=side==sb::WHITE?7:0;
+    for(int r=rank+step;r!=promotion_rank+step;r+=step)
+        if(p.board[sb::make_square(file,r)]!=sb::EMPTY)return false;
+    return true;
+}
+
+// Extra endgame knowledge is deliberately kept outside the NNUE and is
+// applied identically with the network enabled or disabled.
+int endgame_terms_white(const sb::Position& p){
+    int terms=0;
+    const bool pure_pawn_endgame=
+        (p.pieces(sb::KNIGHT)|p.pieces(sb::BISHOP)|
+         p.pieces(sb::ROOK)|p.pieces(sb::QUEEN))==0;
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];
+        if(!pc||sb::type_of(pc)!=sb::PAWN)continue;
+        const sb::Color side=sb::color_of(pc),enemy=~side;
+        if(!passed_pawn(p,side,sq))continue;
+        const int sign=side==sb::WHITE?1:-1;
+        const int file=sb::file_of(sq),rank=sb::rank_of(sq);
+        const int rr=relative_rank(side,sq);
+        const int promotion_rank=side==sb::WHITE?7:0;
+        const int steps=7-rr;
+        int bonus=0;
+
+        // A passed pawn supported by another pawn is harder to blockade.
+        if(sb::attacks::pawn(~side,sb::Square(sq))&p.pieces(sb::PAWN,side))
+            bonus+=14;
+        bool connected=false;
+        for(int df:{-1,1}){
+            const int nf=file+df;
+            if(nf<0||nf>7)continue;
+            for(int dr=-1;dr<=1;++dr){
+                const int nr=rank+dr;
+                if(nr<0||nr>7)continue;
+                const int other=sb::make_square(nf,nr);
+                const auto neighbor=p.board[other];
+                if(neighbor&&sb::color_of(neighbor)==side&&
+                   sb::type_of(neighbor)==sb::PAWN&&passed_pawn(p,side,other))
+                    connected=true;
+            }
+        }
+        if(connected)bonus+=22;
+
+        const int own_king=p.king_square(side),enemy_king=p.king_square(enemy);
+        if(own_king>=0&&enemy_king>=0){
+            const int own_distance=chebyshev_distance(own_king,sq);
+            const int enemy_distance=chebyshev_distance(enemy_king,sq);
+            bonus+=std::clamp((enemy_distance-own_distance)*4,-12,20);
+        }
+
+        // Rule of the square: only in a pure pawn ending, and only when the
+        // pawn's route is clear. Account for whose turn it is and the initial
+        // two-square pawn move when it is immediately available.
+        if(pure_pawn_endgame&&enemy_king>=0&&clear_pawn_path(p,side,sq)){
+            int pawn_moves=steps;
+            const int start_rank=side==sb::WHITE?1:6;
+            if(p.side==side&&rank==start_rank){
+                const int one=sb::make_square(file,rank+(side==sb::WHITE?1:-1));
+                const int two=sb::make_square(file,rank+(side==sb::WHITE?2:-2));
+                if(p.board[one]==sb::EMPTY&&p.board[two]==sb::EMPTY)--pawn_moves;
+            }
+            const int defender_moves=p.side==side?std::max(0,pawn_moves-1):steps;
+            const int promotion_square=sb::make_square(file,promotion_rank);
+            if(chebyshev_distance(enemy_king,promotion_square)>defender_moves)
+                bonus+=105+std::max(0,6-steps)*14;
+        }
+        terms+=sign*bonus;
+    }
+
+    // In rook+pawn versus rook, reward a Lucena-like bridge setup. This is a
+    // positional cue, not a tablebase verdict.
+    for(sb::Color attacker:{sb::WHITE,sb::BLACK}){
+        const sb::Color defender=~attacker;
+        if(__builtin_popcountll(p.pieces(sb::ROOK,attacker))!=1||
+           __builtin_popcountll(p.pieces(sb::ROOK,defender))!=1||
+           __builtin_popcountll(p.pieces(sb::PAWN,attacker))!=1||
+           p.pieces(sb::PAWN,defender)!=0||
+           (p.pieces(sb::KNIGHT)|p.pieces(sb::BISHOP)|p.pieces(sb::QUEEN))!=0)
+            continue;
+        sb::Bitboard attacker_pawns=p.pieces(sb::PAWN,attacker);
+        const int pawn_sq=sb::pop_lsb(attacker_pawns);
+        const int pawn_file=sb::file_of(pawn_sq);
+        const int pawn_rr=relative_rank(attacker,pawn_sq);
+        const int king=p.king_square(attacker);
+        sb::Bitboard rook_bb=p.pieces(sb::ROOK,attacker);
+        const int rook=sb::pop_lsb(rook_bb);
+        if(king>=0&&sb::file_of(king)==pawn_file&&
+           relative_rank(attacker,king)>pawn_rr&&
+           sb::file_of(rook)==pawn_file&&relative_rank(attacker,rook)<pawn_rr)
+            terms+=(attacker==sb::WHITE?1:-1)*(32+std::max(0,pawn_rr-3)*5);
+    }
+    return terms;
+}
+
+int endgame_scale_percent(const sb::Position& p){
+    int pawns[2]{},bishops[2]{},rooks[2]{},knights[2]{},queens[2]{};
+    int bishop_square[2]={-1,-1};
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];if(!pc)continue;
+        const auto c=sb::color_of(pc);const int side=c==sb::WHITE?0:1;
+        switch(sb::type_of(pc)){
+        case sb::PAWN:++pawns[side];break;
+        case sb::BISHOP:++bishops[side];bishop_square[side]=(sb::file_of(sq)+sb::rank_of(sq))&1;break;
+        case sb::ROOK:++rooks[side];break;
+        case sb::KNIGHT:++knights[side];break;
+        case sb::QUEEN:++queens[side];break;
+        default:break;
+        }
+    }
+    int scale=100;
+    const int total_pawns=pawns[0]+pawns[1];
+    // Opposite-coloured bishops with no major/minor pieces are draw-prone.
+    if(bishops[0]==1&&bishops[1]==1&&rooks[0]+rooks[1]==0&&
+       knights[0]+knights[1]==0&&queens[0]+queens[1]==0&&
+       bishop_square[0]!=bishop_square[1]&&total_pawns<=6){
+        scale=std::min(scale,std::abs(pawns[0]-pawns[1])<=2?58:72);
+    }
+
+    // Recognize only a conservative Philidor-like rook+pawn versus rook
+    // shell: defender king in front of the pawn and rook active on its sixth.
+    for(sb::Color attacker:{sb::WHITE,sb::BLACK}){
+        const sb::Color defender=~attacker;
+        if(rooks[0]!=1||rooks[1]!=1||pawns[attacker]==0||pawns[attacker]>2||
+           pawns[defender]!=0||bishops[0]+bishops[1]+knights[0]+knights[1]+
+           queens[0]+queens[1]!=0)continue;
+        int pawn_sq=-1;
+        for(int sq=0;sq<64;++sq)
+            if(p.board[sq]&&sb::color_of(p.board[sq])==attacker&&
+               sb::type_of(p.board[sq])==sb::PAWN&&passed_pawn(p,attacker,sq)){
+                pawn_sq=sq;break;
+            }
+        if(pawn_sq<0)continue;
+        const int defender_king=p.king_square(defender);
+        if(defender_king<0)continue;
+        const int pawn_rr=relative_rank(attacker,pawn_sq);
+        const int king_rr=relative_rank(attacker,defender_king);
+        const int king_file_distance=std::abs(sb::file_of(defender_king)-sb::file_of(pawn_sq));
+        sb::Bitboard defender_rooks=p.pieces(sb::ROOK,defender);
+        const int defender_rook=sb::pop_lsb(defender_rooks);
+        if(pawn_rr<=5&&king_rr>pawn_rr&&king_file_distance<=1&&
+           relative_rank(defender,defender_rook)==5)
+            scale=std::min(scale,58);
+    }
+
+    // Very low-pawn endings are often fortress/draw prone. Preserve advanced
+    // passers and rook endings rather than flattening every simplified score.
+    bool advanced_passer=false;
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];
+        if(pc&&sb::type_of(pc)==sb::PAWN&&passed_pawn(p,sb::color_of(pc),sq)&&
+           relative_rank(sb::color_of(pc),sq)>=5)advanced_passer=true;
+    }
+    if(total_pawns<=2&&!advanced_passer&&queens[0]+queens[1]==0&&
+       rooks[0]+rooks[1]==0&&bishops[0]+bishops[1]+knights[0]+knights[1]<=2)
+        scale=std::min(scale,82);
+    return scale;
+}
+int apply_endgame_knowledge(const sb::Position& p,int stm_score){
+    // Avoid an extra board scan in middlegames: the endgame-only terms become
+    // relevant once non-pawn material has fallen below this conservative cap.
+    int non_pawn_material=0;
+    constexpr int value[6]={0,320,330,500,900,0};
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];
+        if(pc&&sb::type_of(pc)!=sb::PAWN&&sb::type_of(pc)!=sb::KING)
+            non_pawn_material+=value[sb::type_of(pc)];
+    }
+    if(non_pawn_material>3000)return stm_score;
+    const int scale=endgame_scale_percent(p);
+    const int white_terms=endgame_terms_white(p);
+    const int stm_terms=p.side==sb::WHITE?white_terms:-white_terms;
+    return stm_score*scale/100+stm_terms;
 }
 
 // Find a legal move that checkmates immediately, before normal search.
@@ -211,6 +405,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     const int blend_weight=std::clamp(hybrid_hce_weight_,0,50);
     if(net_.loaded && (!hybrid_eval_enabled_ || blend_weight==0)){
         int score=nnue3::evaluate(net_,p,&acc);
+        score=apply_endgame_knowledge(p,score);
         if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
         return score;
     }
@@ -280,6 +475,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
         const int nnue=nnue3::evaluate(net_,p,&acc);
         score=(nnue*(100-blend_weight)+hce*blend_weight)/100;
     }
+    score=apply_endgame_knowledge(p,score);
     if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
     return score;
 }
