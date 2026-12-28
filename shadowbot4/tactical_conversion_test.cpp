@@ -70,23 +70,24 @@ int main() {
         return 15;
     }
 
-    sb::Position promotion_position;
-    if (!promotion_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R7 w k - 0 34")) {
+    sb::Position promotion_position, promotion_block_position;
+    if (!promotion_position.set_fen("4k3/8/8/8/8/3K4/4N1pq/R7 w - - 0 34") ||
+        !promotion_block_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R7 w k - 0 34")) {
         std::cerr << "invalid passed-pawn promotion regression FEN\n";
         return 7;
     }
     sb::Move rook_shuffle, block_promotion;
     if (!sb::parse_uci_move(promotion_position,"a1b1",rook_shuffle) ||
-        !sb::parse_uci_move(promotion_position,"e2g1",block_promotion)) {
+        !sb::parse_uci_move(promotion_block_position,"e2g1",block_promotion)) {
         std::cerr << "could not parse promotion-threat regression moves\n";
         return 8;
     }
     const int promotion_allowed = sb4::EngineTestAccess::penalty(
         engine,promotion_position,rook_shuffle,sb::Move::NO_MOVE,false);
     const int promotion_blocked = sb4::EngineTestAccess::penalty(
-        engine,promotion_position,block_promotion,sb::Move::NO_MOVE,false);
-    if (promotion_allowed < 700) {
-        std::cerr << "immediate enemy promotion threat was not penalized: "
+        engine,promotion_block_position,block_promotion,sb::Move::NO_MOVE,false);
+    if (promotion_allowed < 200) {
+        std::cerr << "protected immediate promotion threat was not penalized by its material swing: "
                   << promotion_allowed << " cp\n";
         return 9;
     }
