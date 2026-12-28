@@ -146,6 +146,7 @@ inline int quiet_move_order_bonus(const sb::Position& p,const sb::Move& m,const 
     }
     if(p.in_check(p.side)) bonus+=(s.tactical_urgency+s.defensive_caution)/12;
     if(type==sb::KING && !p.attacked(m.to,~p.side)) bonus+=s.king_safety/3;
+    if(type!=sb::PAWN && type!=sb::KING) bonus+=center*s.piece_activity/24;
     if(type==sb::PAWN) {
         const int from_rank=sb::rank_of(m.from), to_rank=sb::rank_of(m.to);
         const int step=p.side==sb::WHITE?1:-1;
