@@ -179,7 +179,8 @@ int endgame_terms_white(const sb::Position& p){
            p.pieces(sb::PAWN,defender)!=0||
            (p.pieces(sb::KNIGHT)|p.pieces(sb::BISHOP)|p.pieces(sb::QUEEN))!=0)
             continue;
-        int pawn_sq=sb::pop_lsb(const_cast<sb::Bitboard&>(p.pieces(sb::PAWN,attacker)));
+        sb::Bitboard attacker_pawns=p.pieces(sb::PAWN,attacker);
+        const int pawn_sq=sb::pop_lsb(attacker_pawns);
         const int pawn_file=sb::file_of(pawn_sq),pawn_rank=sb::rank_of(pawn_sq);
         const int pawn_rr=relative_rank(attacker,pawn_sq);
         const int king=p.king_square(attacker);
