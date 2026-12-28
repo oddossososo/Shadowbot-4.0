@@ -216,7 +216,11 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     }
     // Independently authored, Stockfish-inspired classical evaluation priors.
     // No Stockfish source code or NNUE network is used.
-    constexpr int HCE_VALUE[6]={100,320,330,500,900,20000};
+    // Kings are not exchangeable material. Keep their value out of the
+    // material sum; king safety and endgame activity are evaluated separately
+    // below. The 20000 sentinel in VALUE[] remains for tactical/SEE ordering,
+    // not as a material bonus.
+    constexpr int HCE_VALUE[6]={100,320,330,500,900,0};
     int mg=0,eg=0,phase=0;    int bishops[2]={0,0};    int pawn_files[2][8]{};
     for(int sq=0;sq<64;++sq){
         const sb::Piece pc=p.board[sq];if(!pc)continue;
