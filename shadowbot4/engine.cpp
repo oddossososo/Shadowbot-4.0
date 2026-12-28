@@ -559,7 +559,8 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
     // Penalize immediate reversals such as Ra1-b1-a1 when they neither
     // capture nor give check. Tactical necessities are left untouched.
     if(has_last_own_move && move.from==last_own_move.to && move.to==last_own_move.from &&
-       !root.is_capture(move) && !is_promotion(move) && !child.in_check(child.side)){
+       !root.is_capture(move) && !is_promotion(move) && !root.in_check(root.side) &&
+       !child.in_check(child.side)){
         penalty+=65;
     }
     return penalty;
