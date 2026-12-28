@@ -1,5 +1,6 @@
 #include "engine.hpp"
 #include "dpe.hpp"
+#include "eval_terms.hpp"
 #include "attacks.hpp"
 #include <algorithm>
 #include <cmath>
@@ -17,14 +18,6 @@ int victim_value(const sb::Position& p,const sb::Move& m){
     if(m.ep)return VALUE[sb::PAWN];
     if(!p.is_capture(m)||p.board[m.to]==sb::EMPTY)return 0;
     return VALUE[sb::type_of(p.board[m.to])];
-}
-int material_balance_cp(const sb::Position& p,sb::Color side){
-    constexpr int material[6]={100,320,335,500,950,0};
-    int balance=0;
-    for(int type=sb::PAWN;type<=sb::QUEEN;++type)
-        balance+=(__builtin_popcountll(p.piece_bb[side][type])-
-                  __builtin_popcountll(p.piece_bb[~side][type]))*material[type];
-    return balance;
 }
 int center_bonus(int sq){const int f=sb::file_of(sq),r=sb::rank_of(sq);return 7-(std::abs(3-f)+std::abs(3-r));}
 void update_history_score(int& value,int bonus){
@@ -413,6 +406,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     const int blend_weight=std::clamp(hybrid_hce_weight_,0,50);
     if(net_.loaded && (!hybrid_eval_enabled_ || blend_weight==0)){
         int score=nnue3::evaluate(net_,p,&acc);
+        score += eval_terms::white_score(p, score * (p.side == sb::WHITE ? 1 : -1)) * (p.side == sb::WHITE ? 1 : -1);
         score=apply_endgame_knowledge(p,score);
         if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
         return score;
@@ -483,6 +477,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
         const int nnue=nnue3::evaluate(net_,p,&acc);
         score=(nnue*(100-blend_weight)+hce*blend_weight)/100;
     }
+    score += eval_terms::white_score(p, score * (p.side == sb::WHITE ? 1 : -1)) * (p.side == sb::WHITE ? 1 : -1);
     score=apply_endgame_knowledge(p,score);
     if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
     return score;
@@ -521,7 +516,9 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
     if(is_promotion(m))return 2000000+VALUE[m.promotion];
     if(p.is_capture(m)){
         const int see_score=see(p,m);
-        const int trade_bonus=(material_balance_cp(p,p.side)>=150 && see_score>=-20)?1800:0;
+        const int trade_bonus=(p.side==root_side_ && root_eval_cp_>150 &&
+            p.board[m.to]!=sb::EMPTY && sb::type_of(p.board[m.to])!=sb::PAWN &&
+            sb::type_of(p.board[m.from])!=sb::PAWN && see_score>=-20)?320:0;
         return 1000000+victim_value(p,m)*16-VALUE[sb::type_of(p.board[m.from])]+see_score*8+trade_bonus;
     }
     if(ply<MAX_PLY&&m==killers_[ply][0])return 900000;
