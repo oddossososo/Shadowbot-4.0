@@ -888,7 +888,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         if(stop_.load())break;
         completed_root_scores=root_scores_;
         Entry& e=tt_[root.key%tt_.size()];if(e.key==root.key&&e.move.from>=0)result.best=e.move;
-        result.score=score;result.depth=d;result.seldepth=seldepth_;result.nodes=nodes_;
+        result.score=score;root_eval_cp_=score;result.depth=d;result.seldepth=seldepth_;result.nodes=nodes_;
         // Re-evaluate this mode from the current completed iteration, never from a prior plan.
         result.winning_guard=false;
         const bool score_spike=d>1&&std::abs(score-previous_score)>120;
