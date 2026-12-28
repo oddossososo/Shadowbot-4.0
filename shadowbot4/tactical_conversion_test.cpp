@@ -59,6 +59,32 @@ int main() {
         return 6;
     }
 
-    std::cout << "PASS immediate queen-hanging filter and anti-shuffle penalty\n";
+    sb::Position promotion_position;
+    if (!promotion_position.set_fen("r3k2r/8/8/8/8/3K4/4N1p1/R7 w kq - 0 34")) {
+        std::cerr << "invalid passed-pawn promotion regression FEN\n";
+        return 7;
+    }
+    sb::Move rook_shuffle, block_promotion;
+    if (!sb::parse_uci_move(promotion_position,"a1b1",rook_shuffle) ||
+        !sb::parse_uci_move(promotion_position,"e2g1",block_promotion)) {
+        std::cerr << "could not parse promotion-threat regression moves\n";
+        return 8;
+    }
+    const int promotion_allowed = sb4::EngineTestAccess::penalty(
+        engine,promotion_position,rook_shuffle,sb::Move::NO_MOVE,false);
+    const int promotion_blocked = sb4::EngineTestAccess::penalty(
+        engine,promotion_position,block_promotion,sb::Move::NO_MOVE,false);
+    if (promotion_allowed < 700) {
+        std::cerr << "immediate enemy promotion threat was not penalized: "
+                  << promotion_allowed << " cp\n";
+        return 9;
+    }
+    if (promotion_blocked != 0) {
+        std::cerr << "move that blocks promotion received a false penalty: "
+                  << promotion_blocked << " cp\n";
+        return 10;
+    }
+
+    std::cout << "PASS queen safety, promotion threat and anti-shuffle checks\n";
     return 0;
 }
