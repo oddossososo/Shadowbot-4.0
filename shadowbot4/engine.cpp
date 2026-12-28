@@ -524,10 +524,28 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
     for(int i=0;i<replies.size();++i){
         const auto& reply=replies[i];
         if(is_promotion(reply)){
-            // A legal immediate promotion is a concrete tactical emergency.
-            // Even a capturable promotion creates a forcing tempo and can
-            // overload the only available blocker/recapturing piece.
-            penalty=std::min(1400,penalty+700);
+            // Measure the promotion's real material swing. A promoted queen
+            // that can be captured for free is not a major threat; a capture
+            // that costs a defender still leaves the opponent a net gain.
+            int best_recapture=0;
+            sb::Position after_promotion=child;
+            sb::StateInfo promotion_state;
+            if(after_promotion.make_move(reply.from,reply.to,reply.promotion,
+                                         promotion_state,reply.ep,reply.castle)){
+                sb::MoveList recaptures;
+                sb::generate_legal(after_promotion,recaptures);
+                for(int j=0;j<recaptures.size();++j){
+                    const auto& capture=recaptures[j];
+                    if(capture.to==reply.to && after_promotion.is_capture(capture))
+                        best_recapture=std::max(best_recapture,see(after_promotion,capture));
+                }
+            }
+            int promotion_gain=std::max(0,VALUE[reply.promotion]-best_recapture-VALUE[sb::PAWN]);
+            if(child.is_capture(reply) && child.board[reply.to]!=sb::EMPTY){
+                const auto victim=sb::type_of(child.board[reply.to]);
+                if(victim==sb::QUEEN || victim==sb::ROOK)promotion_gain+=VALUE[victim];
+            }
+            penalty=std::min(1400,penalty+std::min(700,promotion_gain));
             continue;
         }
         if(sb::type_of(child.board[reply.from])==sb::PAWN &&
