@@ -33,6 +33,8 @@ struct Limits {
     std::uint64_t node_limit=0;
     int strength_tolerance_cp=0;
     std::vector<std::uint64_t> repetition_keys{};
+    sb::Move last_own_move=sb::Move::NO_MOVE;
+    bool has_last_own_move=false;
 };
 struct SearchResult {
     sb::Move best=sb::Move::NO_MOVE, only_survival_move=sb::Move::NO_MOVE;
@@ -103,6 +105,8 @@ private:
     int quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int beta,int ply,int qply,bool repetition_allowed);
     int move_score(const sb::Position& p,const sb::Move& m,const sb::Move& ttmove,int ply,const sb::Move& previous,const dpe::StyleVector& style) const;
     int see(sb::Position p,const sb::Move& m) const;
+    int root_move_safety_penalty(const sb::Position& root,const sb::Move& move,
+                                 const sb::Move& last_own_move,bool has_last_own_move) const;
     bool should_stop();
     static int score_to_tt(int score,int ply);
     static int score_from_tt(int score,int ply);

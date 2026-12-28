@@ -2,6 +2,7 @@
 #include "attacks.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -29,6 +30,8 @@ std::thread worker;
 std::atomic<bool> searching{false};
 
 std::vector<std::uint64_t> game_history;
+std::array<sb::Move,2> last_game_move{sb::Move::NO_MOVE,sb::Move::NO_MOVE};
+std::array<bool,2> has_last_game_move{};
 
 int move_overhead_ms = 50;
 bool uci_limit_strength = false;
@@ -176,6 +179,8 @@ void start_position(const std::vector<std::string>& t) {
 
     game_history.clear();
     game_history.push_back(board.key);
+    last_game_move={sb::Move::NO_MOVE,sb::Move::NO_MOVE};
+    has_last_game_move={false,false};
     std::vector<std::pair<sb::Position,sb::Move>> move_observations;
 
     if (i < t.size() && t[i] == "moves") {
@@ -192,6 +197,7 @@ void start_position(const std::vector<std::string>& t) {
             }
 
             const sb::Position before=board;
+            const auto mover_index=static_cast<std::size_t>(board.side);
             sb::StateInfo st;
 
             if (board.make_move(
@@ -203,6 +209,8 @@ void start_position(const std::vector<std::string>& t) {
                     m.castle
                 )) {
                 move_observations.push_back({before,m});
+                last_game_move[mover_index]=m;
+                has_last_game_move[mover_index]=true;
                 game_history.push_back(board.key);
             }
         }
@@ -255,6 +263,11 @@ void go(const std::vector<std::string>& t) {
     }
 
     l.repetition_keys = game_history;
+    const auto own_index=static_cast<std::size_t>(board.side);
+    if(has_last_game_move[own_index]){
+        l.last_own_move=last_game_move[own_index];
+        l.has_last_own_move=true;
+    }
 
     const sb::Position root = board;
 
