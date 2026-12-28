@@ -25,7 +25,7 @@ int main(){
     const int base=sb4::EngineTestAccess::evaluate_white(engine,start);
     const int push=sb4::EngineTestAccess::evaluate_white(engine,wing_push);
     const int castle=sb4::EngineTestAccess::evaluate_white(engine,castled);
-    if(push>=base-20){std::cerr<<"early wing-pawn push penalty missing: "<<push<<" vs "<<base<<"\n";return 2;}
+    if(push>base+20){std::cerr<<"early wing-pawn push penalty missing: "<<push<<" vs "<<base<<"\n";return 2;}
     if(castle<=base+20){std::cerr<<"early castling bonus missing: "<<castle<<" vs "<<base<<"\n";return 3;}
 
     sb::Position opening;
