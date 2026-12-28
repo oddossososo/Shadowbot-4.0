@@ -89,7 +89,7 @@ inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
         if (!castled && king >= 0 && sb::file_of(king) == 4 && rr(c, king) == 0 &&
             has_queen(p, c) && has_queen(p, enemy)) {
             const unsigned mask = c == sb::WHITE ? 3u : 12u;
-            if ((p.castling & mask) == 0) score -= 45;
+            if ((p.castling & mask) != mask) score -= 45;
         }
     }
 
@@ -186,8 +186,13 @@ inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
                         ? sb::attacks::knight(sb::Square(sq))
                         : sb::attacks::bishop(sb::Square(sq), p.occupied());
                     moves &= ~p.occupied(c);
-                    const sb::Bitboard enemy_pawn_attacks =
-                        sb::attacks::pawn(c, sb::Square(sq)) & enemy_pawns;
+                    sb::Bitboard enemy_pawn_attacks = 0;
+                    auto enemy_pawns_scan = enemy_pawns;
+                    while (enemy_pawns_scan) {
+                        const int psq = std::countr_zero(enemy_pawns_scan);
+                        enemy_pawns_scan &= enemy_pawns_scan - 1;
+                        enemy_pawn_attacks |= sb::attacks::pawn(enemy, sb::Square(psq));
+                    }
                     moves &= ~enemy_pawn_attacks;
                     if (std::popcount(moves) <= 1) score -= 40;
                 }
@@ -304,6 +309,6 @@ inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
     return sign * score;
 }
 inline int white_score(const sb::Position& p) noexcept {
-    return side_terms(p, sb::WHITE) - side_terms(p, sb::BLACK);
+    return side_terms(p, sb::WHITE) + side_terms(p, sb::BLACK);
 }
 } // namespace sb4::eval_terms
