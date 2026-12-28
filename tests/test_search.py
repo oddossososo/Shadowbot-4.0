@@ -20,9 +20,10 @@ def parse_perft(output):
 
 def perft_tests(engine):
     start = run_engine(engine, ["uci", "position startpos",
-                                "perft 1", "perft 2", "perft 3", "perft 4", "quit"])
+                                "perft 1", "perft 2", "perft 3", "perft 4", "perft 5", "quit"],
+                        timeout=180)
     got = parse_perft(start)
-    expected = {1: 20, 2: 400, 3: 8902, 4: 197281}
+    expected = {1: 20, 2: 400, 3: 8902, 4: 197281, 5: 4865609}
     if got != expected:
         raise AssertionError(f"startpos perft mismatch: expected {expected}, got {got}")
     print(f"PASS startpos perft: {got}")
