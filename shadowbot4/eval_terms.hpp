@@ -141,16 +141,12 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
         const int rank = rr(c, sq);
         if (rank < 3 || rank > 5) continue;
         const bool supported = (sb::attacks::pawn(enemy, sb::Square(sq)) & own_pawns) != 0;
-        const auto enemy_pawn_attacks =
-            (enemy == sb::WHITE ? sb::attacks::pawn(sb::WHITE, sb::Square(sq))
-                                : sb::attacks::pawn(sb::BLACK, sb::Square(sq)));
-        (void)enemy_pawn_attacks;
         bool reachable = false;
         auto ep = enemy_pawns;
         while (ep) {
             const int psq = std::countr_zero(ep); ep &= ep - 1;
-            if (std::abs(sb::file_of(psq) - sb::file_of(sq)) <= 1 &&
-                rr(enemy, psq) < 5) reachable = true;
+            if (sb::attacks::pawn(enemy, sb::Square(psq)) &
+                (sb::Bitboard{1} << sq)) reachable = true;
         }
         if (supported && !reachable) score += 20 + (rank == 4 ? 10 : 0);
     }
@@ -263,7 +259,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
                 const auto pc = p.board[q];
                 if (!pc || sb::color_of(pc) != c || sb::type_of(pc) == sb::PAWN) continue;
                 if (sb::file_of(q) == f &&
-                    (c == sb::WHITE ? sb::rank_of(q) > r : sb::rank_of(q) < r)) blockaded = true;
+                    (c == sb::WHITE ? sb::rank_of(q) < r : sb::rank_of(q) > r)) blockaded = true;
             }
             if (!blockaded) score -= std::min(60, 25 + std::max(0, rr(enemy, sq) - 2) * 7);
         }
