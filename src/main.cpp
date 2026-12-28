@@ -969,14 +969,23 @@ int evaluate(const sb::Position& b) {
         const sb::PieceView piece = b.at(square);
         if (piece == sb::EMPTY) continue;
         const int type = static_cast<int>(piece.type());
+        const int side = piece.color() == sb::Color::WHITE ? 0 : 1;
+
+        // Pawns contribute support to friendly pieces, but are intentionally
+        // excluded from mobility and king-zone attacker counts below.
+        if (type == 0) {
+            defended_squares[side] |=
+                sb::attacks::pawn(piece.color(), square) & b.us(piece.color());
+            continue;
+        }
         if (type < 1 || type > 4) continue;
+
         std::uint64_t attacks = 0;
         if (type == 1) attacks = sb::attacks::knight(square);
         else if (type == 2) attacks = sb::attacks::bishop(square, b.occ());
         else if (type == 3) attacks = sb::attacks::rook(square, b.occ());
         else attacks = sb::attacks::bishop(square, b.occ()) |
                        sb::attacks::rook(square, b.occ());
-        const int side = piece.color() == sb::Color::WHITE ? 0 : 1;
         attacked_squares[side] |= attacks;
         defended_squares[side] |= attacks & b.us(piece.color());
 
