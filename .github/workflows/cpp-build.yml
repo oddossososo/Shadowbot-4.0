@@ -1,5 +1,12 @@
 name: Shadowbot 3.0 C++ Build
 on:
+  push:
+    branches: [feature/coordinated-piece-mating-synergy]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/cpp-build.yml"
   pull_request:
     branches: [main]
     paths:
