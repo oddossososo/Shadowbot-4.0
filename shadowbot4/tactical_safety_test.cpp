@@ -9,12 +9,12 @@ namespace {
 bool play(sb::Position& position,const std::string& uci){
     sb::Move move;
     if(!sb::parse_uci_move(position,uci,move)){
-        std::cerr<<"Could not parse fixture move "<<uci<<" in "<<position.fen()<<"\\n";
+        std::cerr<<"Could not parse fixture move "<<uci<<" in "<<position.fen()<<"\n";
         return false;
     }
     sb::StateInfo state;
     if(!position.make_move(move.from,move.to,move.promotion,state,move.ep,move.castle)){
-        std::cerr<<"Could not apply fixture move "<<uci<<"\\n";
+        std::cerr<<"Could not apply fixture move "<<uci<<"\n";
         return false;
     }
     return true;
@@ -27,9 +27,9 @@ bool choose_not(sb4::Engine& engine,const sb::Position& position,
     const auto result=engine.search(position,limits);
     const auto chosen=sb::move_to_uci(result.best);
     std::cout<<label<<": "<<chosen<<" (depth "<<result.depth
-             <<", nodes "<<result.nodes<<")\\n";
+             <<", nodes "<<result.nodes<<")\n";
     if(chosen==forbidden){
-        std::cerr<<label<<" selected the known tactical blunder "<<forbidden<<"\\n";
+        std::cerr<<label<<" selected the known tactical blunder "<<forbidden<<"\n";
         return false;
     }
     return result.best.from>=0;
@@ -61,6 +61,6 @@ int main(){
     // 8.Bd2?? places the c1-bishop on the knight's capture square.
     if(!choose_not(engine,position,"c1d2","after 7...Nxb1"))return 1;
 
-    std::cout<<"PASS 0Gv75rGp tactical safety regressions\\n";
+    std::cout<<"PASS 0Gv75rGp tactical safety regressions\n";
     return 0;
 }
