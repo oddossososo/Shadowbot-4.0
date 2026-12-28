@@ -544,7 +544,25 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
                     if(target && sb::color_of(target)!=child.side)promotion_path=true;
                 }
             }
-            if(promotion_path)penalty=std::min(1400,penalty+450);
+            if(promotion_path){
+                sb::Position after_advance=child;
+                sb::StateInfo advance_state;
+                bool safely_capturable=false;
+                if(after_advance.make_move(reply.from,reply.to,reply.promotion,
+                                           advance_state,reply.ep,reply.castle)){
+                    sb::MoveList captures;
+                    sb::generate_legal(after_advance,captures);
+                    for(int j=0;j<captures.size();++j){
+                        const auto& capture=captures[j];
+                        if(capture.to==reply.to && after_advance.is_capture(capture) &&
+                           see(after_advance,capture)>=0){
+                            safely_capturable=true;
+                            break;
+                        }
+                    }
+                }
+                if(!safely_capturable)penalty=std::min(1400,penalty+450);
+            }
         }
         if(!child.is_capture(reply) || child.board[reply.to]==sb::EMPTY)continue;
         const auto victim=sb::type_of(child.board[reply.to]);
