@@ -18,6 +18,22 @@ int main() {
        reckless_behind.risk_tolerance<=reckless_level.risk_tolerance ||
        reckless_level.initiative<=reckless_ahead.initiative) return 6;
     if(reckless.aggression<=s.aggression || reckless.risk_tolerance<=s.risk_tolerance) return 5;
+    const auto winning=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,151);
+    const auto equal_low=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,-30);
+    const auto equal_high=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,150);
+    const auto counterplay=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,-100);
+    const auto counterplay_floor=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,-200);
+    const auto severe=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,-201);
+    const auto neutral=sb4::dpe::derive(p,{},sb4::dpe::Mode::BalancedPlus,0);
+    if(winning.simplification<=neutral.simplification ||
+       winning.king_safety<=neutral.king_safety ||
+       winning.material_preservation<=neutral.material_preservation ||
+       winning.aggression>=neutral.aggression || winning.risk_tolerance>=neutral.risk_tolerance ||
+       equal_low.aggression!=neutral.aggression ||
+       equal_high.aggression!=neutral.aggression ||
+       counterplay.aggression<80 || counterplay.initiative<82 ||
+       counterplay.piece_activity<84 || counterplay_floor.aggression<80 ||
+       severe.aggression!=neutral.aggression) return 7;
     const int weights[]={s.aggression,s.risk_tolerance,s.tactical_urgency,s.defensive_caution,
         s.positional_pressure,s.king_safety,s.initiative,s.simplification,s.piece_activity,
         s.material_preservation};
