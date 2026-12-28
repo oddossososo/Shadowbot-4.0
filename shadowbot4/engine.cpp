@@ -2,6 +2,7 @@
 #include "dpe.hpp"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <new>
 #include <optional>
