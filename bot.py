@@ -211,28 +211,16 @@ def _start_shadowbot_engine():
           str(nnue_path) if nnue_path is not None else "not found (handcrafted fallback)")
 
 def configure_elo_picker(limit_strength, elo=3000, game_id=None):
- """Cache the requested strength; never block game startup by launching the engine."""
- global SHADOWBOT_PROCESS, CURRENT_ENGINE_ELO
+ """Cache strength settings; never wait on the shared UCI process in a game worker."""
  normalized=(bool(limit_strength),max(100,min(3000,int(elo))))
  if game_id is not None:
   GAME_ELO[game_id]=normalized
- with SHADOWBOT_LOCK:
-  # gameFull arrives before the first move. Starting/configuring the UCI
-  # process here can stall the game worker before it reaches its move loop.
-  # Defer process creation until run_shadowbot() actually needs a search.
-  if SHADOWBOT_PROCESS is None:
-   CURRENT_ENGINE_ELO=None
-   LOG.info("Cached Elo settings %s; UCI startup deferred until first search",
-            normalized)
-   return
-  supported={name.lower():name for name in SHADOWBOT_PROCESS.options}
-  settings={"UCI_LimitStrength":normalized[0],"UCI_Elo":normalized[1]}
-  configured={supported[k.lower()]:v for k,v in settings.items() if k.lower() in supported}
-  if len(configured)!=2:
-   raise RuntimeError("Shadowbot engine does not advertise both Elo picker UCI options")
-  SHADOWBOT_PROCESS.configure(configured)
-  CURRENT_ENGINE_ELO=normalized
-
+ # The single shared UCI process may be searching for another game. Sending
+ # configure() here can block gameFull/chat handling behind that search (or a
+ # wedged engine). run_shadowbot() applies the cached per-game setting under
+ # SHADOWBOT_LOCK immediately before its next search.
+ LOG.info("Cached Elo settings %s for game=%s; UCI update deferred until search",
+          normalized,game_id or "current")
 def run_shadowbot(board,state):
  global SHADOWBOT_PROCESS, CURRENT_ENGINE_ELO
  wtime=int(state.get("wtime",30000));btime=int(state.get("btime",30000))
