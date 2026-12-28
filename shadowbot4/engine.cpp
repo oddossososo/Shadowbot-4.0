@@ -1,5 +1,6 @@
 #include "engine.hpp"
 #include "dpe.hpp"
+#include "attacks.hpp"
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -182,7 +183,7 @@ int endgame_terms_white(const sb::Position& p){
             continue;
         sb::Bitboard attacker_pawns=p.pieces(sb::PAWN,attacker);
         const int pawn_sq=sb::pop_lsb(attacker_pawns);
-        const int pawn_file=sb::file_of(pawn_sq),pawn_rank=sb::rank_of(pawn_sq);
+        const int pawn_file=sb::file_of(pawn_sq);
         const int pawn_rr=relative_rank(attacker,pawn_sq);
         const int king=p.king_square(attacker);
         sb::Bitboard rook_bb=p.pieces(sb::ROOK,attacker);
