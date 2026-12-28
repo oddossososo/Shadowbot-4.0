@@ -25,7 +25,7 @@ BOOK=os.environ.get("SHADOWBOT_BOOK_PATH",os.environ.get("MARLIN_BOOK_PATH","boo
 BOOK_ZIP=os.environ.get("SHADOWBOT_BOOK_ZIP","book.zip")
 BOOK_DEPTH=max(0,min(40,int(os.environ.get("SHADOWBOT_BOOK_DEPTH","2"))))
 SYZYGY_PATH=os.environ.get("SHADOWBOT_SYZYGY_PATH","syzygy")
-SYZYGY_MAX_PIECES=7
+SYZYGY_MAX_PIECES=6
 
 def nnue_network_path():
  # Prefer an explicit deployment override, then the artifact produced by the
@@ -194,7 +194,7 @@ def _start_shadowbot_engine():
  # UPDATED: Use an explicit override when set; otherwise use the container-aware physical-core estimate.
  threads=1  # Shadowbot 4.0 deliberately advertises a single search thread.
  options={"Hash":hash_mb,"Threads":threads,"Move Overhead":MOVE_OVERHEAD_MS,"OwnBook":True,"BookFile":BOOK,
-          "SyzygyPath":SYZYGY_PATH,"SyzygyProbeLimit":7,"SyzygyProbeDepth":1,"Syzygy50MoveRule":True,
+          "SyzygyPath":SYZYGY_PATH,"SyzygyProbeLimit":6,"SyzygyProbeDepth":1,"Syzygy50MoveRule":True,
           "BookDepth":BOOK_DEPTH,"UCI_LimitStrength":False,"UCI_Elo":3000}
  eval_weights_path=os.environ.get("SHADOWBOT_EVAL_WEIGHTS_PATH","eval-weights.json")
  if Path(eval_weights_path).is_file():
@@ -322,7 +322,7 @@ def choose(b,state):
  remaining_ms=int(state.get("wtime" if b.turn==chess.WHITE else "btime",0) or 0)
  tb_move=get_online_tablebase_move(b, state)
  if tb_move in legal:
-  LOG.info("Online seven-piece tablebase move: %s",tb_move.uci())
+  LOG.info("Online six-piece-or-fewer Lichess Syzygy move: %s",tb_move.uci())
   _MOVE_CHOICE.source = "tablebase"
   return tb_move
 
