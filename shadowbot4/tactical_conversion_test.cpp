@@ -103,7 +103,7 @@ int main() {
     }
     sb::Move allow_pawn_advance, stop_pawn_advance;
     if (!sb::parse_uci_move(passed_threat,"a1b1",allow_pawn_advance) ||
-        !sb::parse_uci_move(passed_threat,"g2g4",stop_pawn_advance)) {
+        !sb::parse_uci_move(passed_threat,"g2f3",stop_pawn_advance)) {
         std::cerr << "could not parse seventh-rank pawn-threat regression moves\n";
         return 12;
     }
