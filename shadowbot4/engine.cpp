@@ -561,7 +561,8 @@ int Engine::quiescence(sb::Position& p,nnue3::Accumulator& acc,int alpha,int bet
     const auto& tactical_profile=root_intelligence_;
     const auto active_mode=(playstyle_==1 || (tactical_profile.style==dpi::Style::Attacking && tactical_profile.risk_tolerance>=68))
         ? dpe::Mode::Reckless : dpe::Mode::BalancedPlus;
-    const int style_eval=p.side==root_side_?stand:-stand;
+    const int style_score=check?evaluate(p,acc):stand;
+    const int style_eval=p.side==root_side_?style_score:-style_score;
     auto style=dpe::derive(p,{opponent_model_.profile().aggression,opponent_model_.profile().tactical,opponent_model_.profile().defensive,opponent_model_.profile().risk_tolerance},active_mode,style_eval);
     style.aggression=dpe::clamp_weight(style.aggression+(tactical_profile.style==dpi::Style::Attacking?8:0));
     style.tactical_urgency=dpe::clamp_weight(style.tactical_urgency+tactical_profile.criticality/12);
