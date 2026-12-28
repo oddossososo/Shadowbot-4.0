@@ -145,6 +145,21 @@ inline int quiet_move_order_bonus(const sb::Position& p,const sb::Move& m,const 
         bonus-=(piece_values[type]*(100-s.risk_tolerance))/180;
     }
     if(p.in_check(p.side)) bonus+=(s.tactical_urgency+s.defensive_caution)/12;
+    if(type==sb::KING && !p.attacked(m.to,~p.side)) bonus+=s.king_safety/3;
+    if(type==sb::PAWN) {
+        const int from_rank=sb::rank_of(m.from), to_rank=sb::rank_of(m.to);
+        const int step=p.side==sb::WHITE?1:-1;
+        bool passed=true;
+        for(int sq=0;sq<64;++sq) {
+            const auto enemy=p.board[sq];
+            if(!enemy||sb::color_of(enemy)==p.side||sb::type_of(enemy)!=sb::PAWN)continue;
+            if(std::abs(sb::file_of(sq)-sb::file_of(m.from))<=1 &&
+               (p.side==sb::WHITE?sb::rank_of(sq)>from_rank:sb::rank_of(sq)<from_rank))
+                passed=false;
+        }
+        if(passed && to_rank!= (p.side==sb::WHITE?7:0))
+            bonus+=std::max(0,(p.side==sb::WHITE?to_rank:7-to_rank))*s.piece_activity/18;
+    }
     return std::clamp(bonus,-120,120);
 }
 } // namespace sb4::dpe
