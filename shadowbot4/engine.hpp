@@ -79,7 +79,9 @@ private:
     std::array<std::uint8_t,MAX_PLY> consecutive_check_extensions_{};
     int seldepth_=0;
     bool emergency_mode_=false;
-    int playstyle_=0; // 0=Balanced+, 1=Reckless\n    sb::Color root_side_=sb::WHITE;
+    int playstyle_=0; // 0=Balanced+, 1=Reckless
+    sb::Color root_side_=sb::WHITE;
+    int root_eval_cp_=0;
     dpi::OpponentModel opponent_model_{};
     // Full DPI analysis is computed once per root position, not at every node.
     dpi::Signals root_intelligence_{};
