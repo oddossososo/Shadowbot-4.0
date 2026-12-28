@@ -1,5 +1,12 @@
 name: Shadowbot 3.0 C++ Build
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/cpp-build.yml"
   workflow_dispatch:
 permissions:
   contents: read
