@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 
 namespace sb4::eval_terms {
 inline int rr(sb::Color c, int sq) noexcept {
@@ -47,7 +48,7 @@ inline bool clear_file_between(const sb::Position& p, int a, int b) noexcept {
         if (p.board[sb::make_square(f, r)] != sb::EMPTY) return false;
     return true;
 }
-inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
+inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noexcept {
     const sb::Color enemy = ~c;
     const int sign = c == sb::WHITE ? 1 : -1;
     const int ph = phase(p);
@@ -249,17 +250,9 @@ inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
     }
 
     // When ahead, penalize an enemy passer that has no friendly blockade on its file.
-    const int material = 100 * (std::popcount(p.pieces(sb::PAWN, c)) -
-                                std::popcount(p.pieces(sb::PAWN, enemy))) +
-                         320 * (std::popcount(p.pieces(sb::KNIGHT, c)) -
-                                std::popcount(p.pieces(sb::KNIGHT, enemy))) +
-                         330 * (std::popcount(p.pieces(sb::BISHOP, c)) -
-                                std::popcount(p.pieces(sb::BISHOP, enemy))) +
-                         500 * (std::popcount(p.pieces(sb::ROOK, c)) -
-                                std::popcount(p.pieces(sb::ROOK, enemy))) +
-                         900 * (std::popcount(p.pieces(sb::QUEEN, c)) -
-                                std::popcount(p.pieces(sb::QUEEN, enemy)));
-    if (material > 150) {
+    const bool ahead = c == sb::WHITE ? white_eval_cp > 150 : white_eval_cp < -150;
+    if (ahead) {
+
         auto ep = p.pieces(sb::PAWN, enemy);
         while (ep) {
             const int sq = std::countr_zero(ep); ep &= ep - 1;
@@ -308,7 +301,8 @@ inline int side_terms(const sb::Position& p, sb::Color c) noexcept {
     }
     return sign * score;
 }
-inline int white_score(const sb::Position& p) noexcept {
-    return side_terms(p, sb::WHITE) + side_terms(p, sb::BLACK);
+inline int white_score(const sb::Position& p, int base_white_eval_cp = 0) noexcept {
+    return side_terms(p, sb::WHITE, base_white_eval_cp) +
+           side_terms(p, sb::BLACK, base_white_eval_cp);
 }
 } // namespace sb4::eval_terms
