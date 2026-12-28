@@ -20,6 +20,13 @@ inline int phase(const sb::Position& p) noexcept {
 inline bool has_queen(const sb::Position& p, sb::Color c) noexcept {
     return p.pieces(sb::QUEEN, c) != 0;
 }
+inline bool starting_minor(sb::Color c, sb::PieceType type, int sq) noexcept {
+    const int home = c == sb::WHITE ? 0 : 7;
+    if (sb::rank_of(sq) != home) return false;
+    const int file = sb::file_of(sq);
+    return type == sb::KNIGHT ? (file == 1 || file == 6)
+                              : type == sb::BISHOP && (file == 2 || file == 5);
+}
 inline bool castled_king(const sb::Position& p, sb::Color c) noexcept {
     const int k = p.king_square(c);
     return k >= 0 && rr(c, k) == 0 &&
@@ -66,7 +73,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
                 const int sq = std::countr_zero(bb); bb &= bb - 1;
                 const bool on_home = sb::rank_of(sq) == home;
                 minor_home |= on_home;
-                if (!on_home) score += 20;
+                if (!starting_minor(c, static_cast<sb::PieceType>(type), sq)) score += 20;
             }
         }
         const bool castled = castled_king(p, c);
@@ -84,8 +91,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
             }
         }
         // Penalize losing both original rights while the king remains on e1/e8.
-        if (!castled && king >= 0 && sb::file_of(king) == 4 && rr(c, king) == 0 &&
-            has_queen(p, c) && has_queen(p, enemy)) {
+        if (!castled && has_queen(p, c) && has_queen(p, enemy)) {
             const unsigned mask = c == sb::WHITE ? 3u : 12u;
             if ((p.castling & mask) != mask) score -= 45;
         }
@@ -163,7 +169,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
                 }
             }
             if (pawn_sq < 0) damage += 25;
-            else if (rr(c, pawn_sq) > 2) damage += 20;
+            else if (rr(c, pawn_sq) > 1) damage += 20;
         }
         score -= std::min(75, damage);
     }
@@ -174,7 +180,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
             auto bb = p.pieces(static_cast<sb::PieceType>(type), c);
             while (bb) {
                 const int sq = std::countr_zero(bb); bb &= bb - 1;
-                if (sb::rank_of(sq) == home) score -= 20;
+                if (starting_minor(c, static_cast<sb::PieceType>(type), sq)) score -= 20;
                 else {
                     sb::Bitboard moves = type == int(sb::KNIGHT)
                         ? sb::attacks::knight(sb::Square(sq))
