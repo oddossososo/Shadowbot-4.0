@@ -60,7 +60,7 @@ int main() {
     }
 
     sb::Position promotion_position;
-    if (!promotion_position.set_fen("r3k2r/8/8/8/8/3K4/4N1p1/R7 w kq - 0 34")) {
+    if (!promotion_position.set_fen("4k2r/8/8/8/8/3K4/4N1p1/R7 w k - 0 34")) {
         std::cerr << "invalid passed-pawn promotion regression FEN\n";
         return 7;
     }
@@ -85,6 +85,32 @@ int main() {
         return 10;
     }
 
-    std::cout << "PASS queen safety, promotion threat and anti-shuffle checks\n";
+    sb::Position passed_threat;
+    if (!passed_threat.set_fen("4k2r/8/8/8/8/5p2/6P1/R3K3 w k - 0 26")) {
+        std::cerr << "invalid seventh-rank pawn-threat regression FEN\n";
+        return 11;
+    }
+    sb::Move allow_pawn_advance, stop_pawn_advance;
+    if (!sb::parse_uci_move(passed_threat,"a1b1",allow_pawn_advance) ||
+        !sb::parse_uci_move(passed_threat,"g2g4",stop_pawn_advance)) {
+        std::cerr << "could not parse seventh-rank pawn-threat regression moves\n";
+        return 12;
+    }
+    const int allow_advance_penalty = sb4::EngineTestAccess::penalty(
+        engine,passed_threat,allow_pawn_advance,sb::Move::NO_MOVE,false);
+    const int stop_advance_penalty = sb4::EngineTestAccess::penalty(
+        engine,passed_threat,stop_pawn_advance,sb::Move::NO_MOVE,false);
+    if (allow_advance_penalty < 450) {
+        std::cerr << "one-move-away promotion threat was not penalized: "
+                  << allow_advance_penalty << " cp\n";
+        return 13;
+    }
+    if (stop_advance_penalty != 0) {
+        std::cerr << "move preventing the promotion route received a false penalty: "
+                  << stop_advance_penalty << " cp\n";
+        return 14;
+    }
+
+    std::cout << "PASS queen safety, promotion threats and anti-shuffle checks\n";
     return 0;
 }
