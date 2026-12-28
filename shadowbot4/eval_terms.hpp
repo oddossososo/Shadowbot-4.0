@@ -73,8 +73,6 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
         if (castled && has_queen(p, c) && has_queen(p, enemy)) score += 45;
         if (!castled && minor_home) {
             for (int f : {0, 1, 6, 7}) {
-                const int home_sq = sb::make_square(f, pawn_home);
-                const auto pc = p.board[home_sq];
                 bool advanced = false;
                 for (int r = 0; r < 8; ++r) {
                     const auto q = p.board[sb::make_square(f, r)];
