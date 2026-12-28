@@ -1,6 +1,7 @@
 #include "engine.hpp"
 #include "attacks.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <iostream>
 #include <set>
