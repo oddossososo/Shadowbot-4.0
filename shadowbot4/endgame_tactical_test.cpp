@@ -151,7 +151,7 @@ bool endgame_eval_tests(){
 }
 bool generated_mate_suite(){
     sb4::Engine engine;
-    int total=0,back_rank=0,king_zone_sacrifices=0;
+    int total=0;
     std::set<std::string> seen;
     for(sb::Color attacker:{sb::WHITE,sb::BLACK}){
         for(int own_king=0;own_king<64&&total<32;++own_king){
@@ -170,12 +170,6 @@ bool generated_mate_suite(){
                     sb::Move mate;
                     if(!find_mate(p,mate))continue;
 
-                    const int enemy_home=attacker==sb::WHITE?7:0;
-                    if(sb::rank_of(enemy_king)==enemy_home&&
-                       sb::rank_of(mate.to)==enemy_home)++back_rank;
-                    if(king_distance(mate.to,enemy_king)<=1&&
-                       king_distance(own_king,mate.to)<=1)++king_zone_sacrifices;
-
                     if(!run_mate_case(engine,fen,"generated KQK mate "+std::to_string(total+1)))return false;
                     ++total;
                 }
@@ -183,11 +177,7 @@ bool generated_mate_suite(){
         }
     }
     if(total<20){std::cerr<<"only generated "<<total<<" deterministic mate fixtures\n";return false;}
-    if(back_rank==0){std::cerr<<"generated suite did not cover a back-rank mate\n";return false;}
-    if(king_zone_sacrifices==0){std::cerr<<"generated suite did not cover a protected king-zone queen sacrifice\n";return false;}
-    std::cout<<"PASS generated tactical suite: "<<total<<" forced mates, "
-             <<back_rank<<" back-rank patterns, "<<king_zone_sacrifices
-             <<" protected king-zone sacrifices\n";
+    std::cout<<"PASS generated tactical suite: "<<total<<" deterministic KQK forced mates\n";
     return true;
 }
 }
@@ -196,8 +186,13 @@ int main(){
     sb::init_attacks();sb::init_zobrist();
     bool ok=endgame_eval_tests();
 
-    // Regression from the real missed-mate line: ...Qe1#.
     sb4::Engine mate_engine;
+    // Back-rank mating sacrifice: the queen moves next to the king, protected
+    // by the attacking king, so the defender cannot capture it.
+    ok=run_mate_case(mate_engine,
+        "7k/5K2/4Q3/8/8/8/8/8 w - - 0 1",
+        "protected king-zone back-rank sacrifice","e6g8")&&ok;
+    // Regression from the real missed-mate line: ...Qe1#.
     ok=run_mate_case(mate_engine,
         "r3kb1r/ppp1nppp/2p5/4p1B1/8/8/PPP1qPPP/RN4K1 b kq - 1 10",
         "missed ...Qe1# regression","e2e1")&&ok;
