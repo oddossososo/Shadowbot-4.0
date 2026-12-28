@@ -19,14 +19,6 @@ int victim_value(const sb::Position& p,const sb::Move& m){
     if(!p.is_capture(m)||p.board[m.to]==sb::EMPTY)return 0;
     return VALUE[sb::type_of(p.board[m.to])];
 }
-int material_balance_cp(const sb::Position& p,sb::Color side){
-    constexpr int material[6]={100,320,335,500,950,0};
-    int balance=0;
-    for(int type=sb::PAWN;type<=sb::QUEEN;++type)
-        balance+=(__builtin_popcountll(p.piece_bb[side][type])-
-                  __builtin_popcountll(p.piece_bb[~side][type]))*material[type];
-    return balance;
-}
 int center_bonus(int sq){const int f=sb::file_of(sq),r=sb::rank_of(sq);return 7-(std::abs(3-f)+std::abs(3-r));}
 void update_history_score(int& value,int bonus){
     bonus=std::clamp(bonus,-2048,2048);
@@ -526,7 +518,7 @@ int Engine::move_score(const sb::Position& p,const sb::Move& m,const sb::Move& t
         const int see_score=see(p,m);
         const int trade_bonus=(p.side==root_side_ && root_eval_cp_>150 &&
             p.board[m.to]!=sb::EMPTY && sb::type_of(p.board[m.to])!=sb::PAWN &&
-            see_score>=-20)?320:0;
+            sb::type_of(p.board[m.from])!=sb::PAWN && see_score>=-20)?320:0;
         return 1000000+victim_value(p,m)*16-VALUE[sb::type_of(p.board[m.from])]+see_score*8+trade_bonus;
     }
     if(ply<MAX_PLY&&m==killers_[ply][0])return 900000;
