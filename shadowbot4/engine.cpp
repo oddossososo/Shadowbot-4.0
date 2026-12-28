@@ -530,6 +530,22 @@ int Engine::root_move_safety_penalty(const sb::Position& root,const sb::Move& mo
             penalty=std::min(1400,penalty+700);
             continue;
         }
+        if(sb::type_of(child.board[reply.from])==sb::PAWN &&
+           (child.side==sb::WHITE?sb::rank_of(reply.to):7-sb::rank_of(reply.to))==6){
+            const int forward_rank=sb::rank_of(reply.to)+(child.side==sb::WHITE?1:-1);
+            bool promotion_path=false;
+            if(forward_rank>=0 && forward_rank<8){
+                const int forward=sb::make_square(sb::file_of(reply.to),forward_rank);
+                promotion_path=child.board[forward]==sb::EMPTY;
+                for(int df:{-1,1}){
+                    const int file=sb::file_of(reply.to)+df;
+                    if(file<0||file>7)continue;
+                    const auto target=child.board[sb::make_square(file,forward_rank)];
+                    if(target && sb::color_of(target)!=child.side)promotion_path=true;
+                }
+            }
+            if(promotion_path)penalty=std::min(1400,penalty+450);
+        }
         if(!child.is_capture(reply) || child.board[reply.to]==sb::EMPTY)continue;
         const auto victim=sb::type_of(child.board[reply.to]);
         if(victim!=sb::QUEEN && victim!=sb::ROOK)continue;
