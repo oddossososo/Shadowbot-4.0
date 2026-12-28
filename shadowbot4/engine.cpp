@@ -258,6 +258,16 @@ int endgame_scale_percent(const sb::Position& p){
     return scale;
 }
 int apply_endgame_knowledge(const sb::Position& p,int stm_score){
+    // Avoid an extra board scan in middlegames: the endgame-only terms become
+    // relevant once non-pawn material has fallen below this conservative cap.
+    int non_pawn_material=0;
+    constexpr int value[6]={0,320,330,500,900,0};
+    for(int sq=0;sq<64;++sq){
+        const auto pc=p.board[sq];
+        if(pc&&sb::type_of(pc)!=sb::PAWN&&sb::type_of(pc)!=sb::KING)
+            non_pawn_material+=value[sb::type_of(pc)];
+    }
+    if(non_pawn_material>3000)return stm_score;
     const int scale=endgame_scale_percent(p);
     const int white_terms=endgame_terms_white(p);
     const int stm_terms=p.side==sb::WHITE?white_terms:-white_terms;
