@@ -59,7 +59,6 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
 
     // Opening development and king safety: board/phase-only gates keep TT scores stable.
     if (ph >= 18) {
-        int undeveloped = 0;
         bool minor_home = false;
         for (int type : {int(sb::KNIGHT), int(sb::BISHOP)}) {
             auto bb = p.pieces(static_cast<sb::PieceType>(type), c);
@@ -82,7 +81,7 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
                     if (q && sb::color_of(q) == c && sb::type_of(q) == sb::PAWN && r != pawn_home)
                         advanced = true;
                 }
-                if (advanced || (pc && sb::color_of(pc) == c && sb::type_of(pc) != sb::PAWN))
+                if (advanced)
                     score -= 35;
             }
         }
@@ -120,14 +119,14 @@ inline int side_terms(const sb::Position& p, sb::Color c, int white_eval_cp) noe
         if (rook_count < 2) rooks[rook_count] = sq;
         ++rook_count;
         const int f = sb::file_of(sq);
-        bool own_pawn = false, enemy_pawn = false;
+        bool own_pawn = false;
         for (int r = 0; r < 8; ++r) {
             const auto q = p.board[sb::make_square(f, r)];
             if (q && sb::type_of(q) == sb::PAWN) {
-                if (sb::color_of(q) == c) own_pawn = true; else enemy_pawn = true;
+                if (sb::color_of(q) == c) own_pawn = true;
             }
         }
-        if (!own_pawn) score += enemy_pawn ? 25 : 25;
+        if (!own_pawn) score += 25;
         if (rr(c, sq) == 6) score += 35;
     }
     if (rook_count >= 2 && clear_file_between(p, rooks[0], rooks[1])) score += 15;
