@@ -197,7 +197,8 @@ int main(){
     bool ok=endgame_eval_tests();
 
     // Regression from the real missed-mate line: ...Qe1#.
-    ok=run_mate_case(*new sb4::Engine(),
+    sb4::Engine mate_engine;
+    ok=run_mate_case(mate_engine,
         "r3kb1r/ppp1nppp/2p5/4p1B1/8/8/PPP1qPPP/RN4K1 b kq - 1 10",
         "missed ...Qe1# regression","e2e1")&&ok;
     ok=generated_mate_suite()&&ok;
