@@ -701,6 +701,25 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
     }};
     merge_scores(completed_root_scores);
     merge_scores(root_scores_);
+
+    // A proven forced mate outranks every positional score and must never be
+    // replaced by the Elo-limited picker or the defensive survival override.
+    // Mate scores are distance-adjusted (MATE - ply), so the largest score
+    // selects the shortest forced mate found by the completed search.
+    bool has_forced_mate=false;
+    std::pair<sb::Move,int> forced_mate{sb::Move::NO_MOVE,-INF};
+    for(const auto& item:all_root_scores){
+        if(item.second>MATE-MAX_PLY &&
+           (!has_forced_mate || item.second>forced_mate.second)){
+            forced_mate=item;
+            has_forced_mate=true;
+        }
+    }
+    if(has_forced_mate){
+        result.best=forced_mate.first;
+        result.score=forced_mate.second;
+    }
+
     std::vector<std::pair<sb::Move,int>> safe_root_scores;
     for(const auto& item:all_root_scores)if(!move_allows_mate_in_one(root,item.first))safe_root_scores.push_back(item);
     const bool has_safe_root=!safe_root_scores.empty();
@@ -712,7 +731,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
             result.score=best_safe->second;
         }
     }
-    if(limits.strength_limit&&limits.elo<3000&&!all_root_scores.empty()){
+    if(!has_forced_mate&&limits.strength_limit&&limits.elo<3000&&!all_root_scores.empty()){
         const auto& pool=has_safe_root?safe_root_scores:all_root_scores;
         const int best_s=std::max_element(pool.begin(),pool.end(),[](const auto& a,const auto& b){return a.second<b.second;})->second;
         const int window=limits.elo<=400?std::clamp(550-(limits.elo-100),250,550):std::max(15,(3000-limits.elo)/8);
@@ -726,7 +745,7 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
             result.score=pick.second;
         }
     }
-    if(result.only_survival_move_verified){
+    if(!has_forced_mate&&result.only_survival_move_verified){
         result.best=result.only_survival_move;
         result.only_survival_move_forced=true;
     }
