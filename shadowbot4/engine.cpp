@@ -125,7 +125,7 @@ int opening_development_terms_white(const sb::Position& p){
         phase+=2*__builtin_popcountll(p.piece_bb[side][sb::ROOK]);
         phase+=4*__builtin_popcountll(p.piece_bb[side][sb::QUEEN]);
     }
-    if(phase<16)return 0; // only apply while the position is still in the opening.
+    if(phase<16)return 0;
     int score=0;
     for(int side=0;side<2;++side){
         const auto color=side==0?sb::WHITE:sb::BLACK;
@@ -150,16 +150,24 @@ int opening_development_terms_white(const sb::Position& p){
             }
         }
         if(minor_on_back_rank){
-            score-=sign*45;
             score+=sign*std::min(2,developed)*20;
             for(int file:{0,1,6,7}){
-                const auto pc=p.board[sb::make_square(file,pawn_home)];
-                if(pc && sb::color_of(pc)==color && sb::type_of(pc)==sb::PAWN)
-                    score-=sign*30;
+                bool wing_pawn_advanced=false;
+                for(int rank=0;rank<8;++rank){
+                    const auto pc=p.board[sb::make_square(file,rank)];
+                    if(pc && sb::color_of(pc)==color && sb::type_of(pc)==sb::PAWN &&
+                       rank!=pawn_home) wing_pawn_advanced=true;
+                }
+                if(wing_pawn_advanced) score-=sign*35;
             }
         } else {
             score+=sign*std::min(4,developed)*20;
         }
+        // Penalize lost original castling rights before move 14, unless the king has castled.
+        const unsigned expected=color==sb::WHITE?3u:12u;
+        if(p.fullmove<14 && king>=0 && sb::rank_of(king)==home &&
+           sb::file_of(king)==4 && (p.castling & expected)!=expected)
+            score-=sign*45;
     }
     return score;
 }
