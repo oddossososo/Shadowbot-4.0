@@ -414,7 +414,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
     const int blend_weight=std::clamp(hybrid_hce_weight_,0,50);
     if(net_.loaded && (!hybrid_eval_enabled_ || blend_weight==0)){
         int score=nnue3::evaluate(net_,p,&acc);
-        score += eval_terms::white_score(p) * (p.side == sb::WHITE ? 1 : -1);
+        score += eval_terms::white_score(p, score * (p.side == sb::WHITE ? 1 : -1)) * (p.side == sb::WHITE ? 1 : -1);
         score=apply_endgame_knowledge(p,score);
         if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
         return score;
@@ -485,7 +485,7 @@ int Engine::evaluate(const sb::Position& p,const nnue3::Accumulator& acc)const{
         const int nnue=nnue3::evaluate(net_,p,&acc);
         score=(nnue*(100-blend_weight)+hce*blend_weight)/100;
     }
-    score += eval_terms::white_score(p) * (p.side == sb::WHITE ? 1 : -1);
+    score += eval_terms::white_score(p, score * (p.side == sb::WHITE ? 1 : -1)) * (p.side == sb::WHITE ? 1 : -1);
     score=apply_endgame_knowledge(p,score);
     if(p.halfmove>16)score=score*(116-std::min(100,p.halfmove))/100;
     return score;
