@@ -626,17 +626,17 @@ def game(gid,botid):
     # Bongcloud/king-shuffle positions can occur during a playable game; keep
     # making legal moves instead. Still claim a valid 50-move-rule draw.
     if b.can_claim_fifty_moves():
-     try:
-      post(f"/api/bot/game/{gid}/claim-draw")
-      LOG.info("Claimed available 50-move-rule draw: game=%s", gid)
-      last=n
-      continue
-     except requests.RequestException:
-      LOG.exception("50-move draw claim failed; continuing with a legal move: game=%s", gid)
+      try:
+       post(f"/api/bot/game/{gid}/claim-draw")
+       LOG.info("Claimed available 50-move-rule draw: game=%s", gid)
+       last=n
+       continue
+      except requests.RequestException:
+       LOG.exception("50-move draw claim failed; continuing with a legal move: game=%s", gid)
 
     # UPDATED: Only skip positions that are actually terminal without a claim.
     if b.is_game_over(claim_draw=False):
-     LOG.info("No move needed: game=%s position is terminal (%s)",gid,b.result(claim_draw=False))
+      LOG.info("No move needed: game=%s position is terminal (%s)",gid,b.result(claim_draw=False))
       last=n
       continue
     LOG.info("Thinking: game=%s ply=%d legal_moves=%d engine_search_target=3s",gid,n,len(list(b.legal_moves)))
