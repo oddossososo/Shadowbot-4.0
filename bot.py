@@ -535,7 +535,10 @@ def game(gid,botid):
      message=(e.get("text") or "")
      if username and username.casefold()!=botid.casefold() and chat in ("player","spectator"):
       LOG.info("Received Lichess chat line: game=%s room=%s user=%s text=%r ply=%d", gid,chat,username,message,len(current_board.move_stack))
-      chat_command(gid,username,message,current_board,len(current_board.move_stack),room=chat,rated=GAME_RATED.get(gid,False))
+      try:
+       chat_command(gid,username,message,current_board,len(current_board.move_stack),room=chat,rated=GAME_RATED.get(gid,False))
+      except Exception:
+       LOG.exception("Chat command failed; game stream stays alive: game=%s user=%s",gid,username)
      continue
     if event_type=="gameFull":
      fen=e.get("initialFen","startpos")
@@ -616,8 +619,8 @@ def game(gid,botid):
      GAME_ELO[gid]=(False,3000)
     st["_elo_limit"]=elo_limit
     st["_elo_value"]=elo_value
-    last=n
     if b.turn!=color:
+      last=n
      continue
     # UPDATED: Do not voluntarily claim threefold repetition. Repeated
     # Bongcloud/king-shuffle positions can occur during a playable game; keep
@@ -635,30 +638,30 @@ def game(gid,botid):
      LOG.info("No move needed: game=%s position is terminal (%s)",gid,b.result(claim_draw=False))
      continue
     LOG.info("Thinking: game=%s ply=%d legal_moves=%d engine_search_target=3s",gid,n,len(list(b.legal_moves)))
-    try:
-     m=choose(b,st)
-     if m is None:
-      LOG.error("Engine returned no move: game=%s ply=%d fen=%s",gid,n,b.fen())
-      continue
-     if m not in b.legal_moves:
-      raise RuntimeError("Selected move is illegal: "+m.uci())
-     LOG.info("Playing: game=%s move=%s",gid,m.uci())
-     # UPDATED: Submit the move immediately. Live-game learning must never run
-     # extra engine searches before the opponent receives Shadowbot's move.
-     post(f"/api/bot/game/{gid}/move/{m.uci()}")
-     after_board=b.copy();after_board.push(m)
-     audit_positions.append((n+1,b.copy(),m.uci(),after_board))
-     LOG.info("Move submitted: game=%s move=%s",gid,m.uci())
-     source = getattr(_MOVE_CHOICE, "source", "search")
-     if source in ("search", "tablebase", "experience"):
-      # UPDATED: Record the engine-selected position without running two
-      # additional depth-limited analyses on the live game critical path.
-      training_positions.append((b.fen(),m.uci()))
-     else:
-      LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
-    except Exception:
-     LOG.exception("Move failed: game=%s ply=%d",gid,n)
-     break
+     submitted=False
+     for move_attempt in range(3):
+      try:
+       m=choose(b,st)
+       if m is None or m not in b.legal_moves:
+        raise RuntimeError("Engine returned no legal move")
+       LOG.info("Playing: game=%s move=%s attempt=%d",gid,m.uci(),move_attempt+1)
+       post(f"/api/bot/game/{gid}/move/{m.uci()}")
+       after_board=b.copy();after_board.push(m)
+       audit_positions.append((n+1,b.copy(),m.uci(),after_board))
+       LOG.info("Move submitted: game=%s move=%s",gid,m.uci())
+       source=getattr(_MOVE_CHOICE,"source","search")
+       if source in ("search","tablebase","experience"):
+        training_positions.append((b.fen(),m.uci()))
+       else:
+        LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
+       last=n
+       submitted=True
+       break
+      except Exception:
+       LOG.exception("Move attempt %d failed; retrying game=%s ply=%d",move_attempt+1,gid,n)
+       if move_attempt<2: time.sleep(0.25*(2**move_attempt))
+     if not submitted:
+      LOG.error("All move attempts failed; game worker remains active: game=%s ply=%d",gid,n)
  except Exception:
   LOG.exception("Game worker stopped: game=%s",gid)
  finally:
