@@ -629,7 +629,7 @@ def game(gid,botid):
      try:
       post(f"/api/bot/game/{gid}/claim-draw")
       LOG.info("Claimed available 50-move-rule draw: game=%s", gid)
-       last=n
+      last=n
       continue
      except requests.RequestException:
       LOG.exception("50-move draw claim failed; continuing with a legal move: game=%s", gid)
@@ -638,7 +638,7 @@ def game(gid,botid):
     if b.is_game_over(claim_draw=False):
      LOG.info("No move needed: game=%s position is terminal (%s)",gid,b.result(claim_draw=False))
       last=n
-     continue
+      continue
     LOG.info("Thinking: game=%s ply=%d legal_moves=%d engine_search_target=3s",gid,n,len(list(b.legal_moves)))
     submitted=False
     for move_attempt in range(3):
