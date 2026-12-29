@@ -620,8 +620,8 @@ def game(gid,botid):
     st["_elo_limit"]=elo_limit
     st["_elo_value"]=elo_value
     if b.turn!=color:
-      last=n
-     continue
+     last=n
+    continue
     # UPDATED: Do not voluntarily claim threefold repetition. Repeated
     # Bongcloud/king-shuffle positions can occur during a playable game; keep
     # making legal moves instead. Still claim a valid 50-move-rule draw.
@@ -629,6 +629,7 @@ def game(gid,botid):
      try:
       post(f"/api/bot/game/{gid}/claim-draw")
       LOG.info("Claimed available 50-move-rule draw: game=%s", gid)
+       last=n
       continue
      except requests.RequestException:
       LOG.exception("50-move draw claim failed; continuing with a legal move: game=%s", gid)
@@ -636,32 +637,33 @@ def game(gid,botid):
     # UPDATED: Only skip positions that are actually terminal without a claim.
     if b.is_game_over(claim_draw=False):
      LOG.info("No move needed: game=%s position is terminal (%s)",gid,b.result(claim_draw=False))
+      last=n
      continue
     LOG.info("Thinking: game=%s ply=%d legal_moves=%d engine_search_target=3s",gid,n,len(list(b.legal_moves)))
-     submitted=False
-     for move_attempt in range(3):
-      try:
-       m=choose(b,st)
-       if m is None or m not in b.legal_moves:
-        raise RuntimeError("Engine returned no legal move")
-       LOG.info("Playing: game=%s move=%s attempt=%d",gid,m.uci(),move_attempt+1)
-       post(f"/api/bot/game/{gid}/move/{m.uci()}")
-       after_board=b.copy();after_board.push(m)
-       audit_positions.append((n+1,b.copy(),m.uci(),after_board))
-       LOG.info("Move submitted: game=%s move=%s",gid,m.uci())
-       source=getattr(_MOVE_CHOICE,"source","search")
-       if source in ("search","tablebase","experience"):
-        training_positions.append((b.fen(),m.uci()))
-       else:
-        LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
-       last=n
-       submitted=True
-       break
-      except Exception:
-       LOG.exception("Move attempt %d failed; retrying game=%s ply=%d",move_attempt+1,gid,n)
-       if move_attempt<2: time.sleep(0.25*(2**move_attempt))
-     if not submitted:
-      LOG.error("All move attempts failed; game worker remains active: game=%s ply=%d",gid,n)
+    submitted=False
+    for move_attempt in range(3):
+     try:
+      m=choose(b,st)
+      if m is None or m not in b.legal_moves:
+       raise RuntimeError("Engine returned no legal move")
+      LOG.info("Playing: game=%s move=%s attempt=%d",gid,m.uci(),move_attempt+1)
+      post(f"/api/bot/game/{gid}/move/{m.uci()}")
+      after_board=b.copy();after_board.push(m)
+      audit_positions.append((n+1,b.copy(),m.uci(),after_board))
+      LOG.info("Move submitted: game=%s move=%s",gid,m.uci())
+      source=getattr(_MOVE_CHOICE,"source","search")
+      if source in ("search","tablebase","experience"):
+       training_positions.append((b.fen(),m.uci()))
+      else:
+       LOG.info("Not reinforcing unverified %s move %s",source,m.uci())
+      last=n
+      submitted=True
+      break
+     except Exception:
+      LOG.exception("Move attempt %d failed; retrying game=%s ply=%d",move_attempt+1,gid,n)
+      if move_attempt<2: time.sleep(0.25*(2**move_attempt))
+    if not submitted:
+     LOG.error("All move attempts failed; game worker remains active: game=%s ply=%d",gid,n)
  except Exception:
   LOG.exception("Game worker stopped: game=%s",gid)
  finally:
