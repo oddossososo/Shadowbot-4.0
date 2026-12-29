@@ -620,8 +620,8 @@ def game(gid,botid):
     st["_elo_limit"]=elo_limit
     st["_elo_value"]=elo_value
     if b.turn!=color:
-     last=n
-    continue
+      last=n
+      continue
     # UPDATED: Do not voluntarily claim threefold repetition. Repeated
     # Bongcloud/king-shuffle positions can occur during a playable game; keep
     # making legal moves instead. Still claim a valid 50-move-rule draw.
