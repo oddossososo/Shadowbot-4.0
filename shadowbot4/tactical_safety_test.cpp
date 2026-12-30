@@ -5,6 +5,14 @@
 #include <string>
 #include <vector>
 
+namespace sb4 {
+struct EngineTestAccess {
+    static int see(const Engine& engine,sb::Position position,const sb::Move& move){
+        return engine.see(position,move);
+    }
+};
+}
+
 namespace {
 bool play(sb::Position& position,const std::string& uci){
     sb::Move move;
@@ -51,6 +59,30 @@ int main(){
     for(const auto& move:opening)if(!play(position,move))return 1;
 
     sb4::Engine engine;
+    // Verify the exact tactical capture is visible to move generation and SEE.
+    sb::Position rook_test=position;
+    sb::Move rook_move;
+    if(!sb::parse_uci_move(rook_test,"a1b1",rook_move))return 1;
+    sb::StateInfo rook_state;
+    if(!rook_test.make_move(rook_move.from,rook_move.to,rook_move.promotion,
+                            rook_state,rook_move.ep,rook_move.castle))return 1;
+    sb::MoveList replies;
+    sb::generate_legal(rook_test,replies);
+    bool found_knight_capture=false;
+    for(const auto& reply:replies){
+        if(sb::move_to_uci(reply)!="d2b1")continue;
+        found_knight_capture=true;
+        const int see=sb4::EngineTestAccess::see(engine,rook_test,reply);
+        std::cout<<"SEE for ...Nxb1: "<<see<<"\\n";
+        if(see<80){
+            std::cerr<<"SEE failed to recognize the rook-winning capture\\n";
+            return 1;
+        }
+    }
+    if(!found_knight_capture){
+        std::cerr<<"Legal ...Nxb1 capture missing after Rb1\\n";
+        return 1;
+    }
     // 7.Rb1?? allows ...Nxb1, winning the rook after the a3-knight is
     // tactically overloaded by ...Bxa3. The engine must prefer a safe move.
     if(!choose_not(engine,position,"a1b1","after 6...Nxd2"))return 1;
