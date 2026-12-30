@@ -936,11 +936,25 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         }
         return largest_hanging_value*85/100;
     };
+    std::vector<std::pair<sb::Move,int>> fallback_tactically_safe;
     for(auto& item:all_root_scores){
         if(item.second<=MATE-MAX_PLY){
             const int safety=immediate_hanging_penalty(item.first);
             item.second-=safety;
+            if(safety==0)fallback_tactically_safe.push_back(item);
         }
+    }
+    // If the clock/node budget prevents even depth 1 from completing, static
+    // one-ply scores are not reliable enough to justify hanging a major piece.
+    // Prefer the best non-hanging legal move when one exists. At completed
+    // depths the normal search remains authoritative; the bounded SEE penalty
+    // above only acts as a tie-break/safety correction there.
+    if(result.depth==0&&!fallback_tactically_safe.empty()){
+        const auto best_safe=std::max_element(
+            fallback_tactically_safe.begin(),fallback_tactically_safe.end(),
+            [](const auto& a,const auto& b){return a.second<b.second;});
+        result.best=best_safe->first;
+        result.score=best_safe->second;
     }
 
     // A proven forced mate outranks every positional score and must never be
