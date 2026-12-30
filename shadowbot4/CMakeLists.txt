@@ -106,6 +106,10 @@ add_executable(shadowbot4_endgame_tactical_test endgame_tactical_test.cpp)
 target_link_libraries(shadowbot4_endgame_tactical_test PRIVATE shadowbot4_core)
 add_test(NAME shadowbot4_endgame_tactical_suite COMMAND shadowbot4_endgame_tactical_test)
 
+add_executable(shadowbot4_tactical_safety_test tactical_safety_test.cpp)
+target_link_libraries(shadowbot4_tactical_safety_test PRIVATE shadowbot4_core)
+add_test(NAME shadowbot4_game_0Gv75rGp_safety COMMAND shadowbot4_tactical_safety_test)
+
 # Prevent a pathological search regression from hanging CI indefinitely.
 set_tests_properties(
   shadowbot4_startpos_perft5
@@ -117,5 +121,6 @@ set_tests_properties(
   shadowbot4_dynamic_playstyle
   shadowbot4_eval_rewards_punishments
   shadowbot4_endgame_tactical_suite
+  shadowbot4_game_0Gv75rGp_safety
   PROPERTIES TIMEOUT 300
 )

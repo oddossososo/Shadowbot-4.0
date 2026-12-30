@@ -909,7 +909,53 @@ SearchResult Engine::search(sb::Position root,const Limits& limits){
         if(it==all_root_scores.end())all_root_scores.push_back(item);else it->second=item.second;
     }};
     merge_scores(completed_root_scores);
-    merge_scores(root_scores_);
+    // If search was interrupted before completing depth 1, retain the static
+    // fallback scores. Never let a partial iteration overwrite a completed one.
+    if(completed_root_scores.empty())merge_scores(root_scores_);
+
+    // Search can miss a one-move material loss when the live clock interrupts
+    // a deeper iteration. Recheck every root candidate against all legal
+    // opponent captures and apply a bounded safety correction. SEE includes
+    // recaptures, so sound exchanges and defended sacrifices are not treated
+    // as hanging pieces. Mate scores remain untouched.
+    auto immediate_hanging_penalty=[&](const sb::Move& move){
+        sb::Position child=root;sb::StateInfo st;
+        if(!child.make_move(move.from,move.to,move.promotion,st,move.ep,move.castle))return 0;
+        sb::MoveList replies;sb::generate_legal(child,replies);
+        int largest_hanging_value=0;
+        for(const auto& reply:replies){
+            if(!child.is_capture(reply)||reply.ep)continue;
+            const auto victim=child.board[reply.to];
+            if(victim==sb::EMPTY||sb::color_of(victim)!=root.side)continue;
+            const int victim_type=sb::type_of(victim);
+            if(victim_type==sb::PAWN||victim_type==sb::KING)continue;
+            // Require a clearly profitable capture for the opponent. The SEE
+            // sequence accounts for legal recaptures on the destination.
+            if(see(child,reply)>=80)
+                largest_hanging_value=std::max(largest_hanging_value,VALUE[victim_type]);
+        }
+        return largest_hanging_value*85/100;
+    };
+    std::vector<std::pair<sb::Move,int>> fallback_tactically_safe;
+    for(auto& item:all_root_scores){
+        if(item.second<=MATE-MAX_PLY){
+            const int safety=immediate_hanging_penalty(item.first);
+            item.second-=safety;
+            if(safety==0)fallback_tactically_safe.push_back(item);
+        }
+    }
+    // If the clock/node budget prevents even depth 1 from completing, static
+    // one-ply scores are not reliable enough to justify hanging a major piece.
+    // Prefer the best non-hanging legal move when one exists. At completed
+    // depths the normal search remains authoritative; the bounded SEE penalty
+    // above only acts as a tie-break/safety correction there.
+    if(result.depth==0&&!fallback_tactically_safe.empty()){
+        const auto best_safe=std::max_element(
+            fallback_tactically_safe.begin(),fallback_tactically_safe.end(),
+            [](const auto& a,const auto& b){return a.second<b.second;});
+        result.best=best_safe->first;
+        result.score=best_safe->second;
+    }
 
     // A proven forced mate outranks every positional score and must never be
     // replaced by the Elo-limited picker or the defensive survival override.
