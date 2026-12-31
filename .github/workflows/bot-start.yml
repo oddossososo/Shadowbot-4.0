@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
-  contents: write
+  actions: write
+  contents: read
 
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   start-bot:
@@ -20,6 +20,15 @@ jobs:
     steps:
       - name: Check out Shadowbot 4.0
         uses: actions/checkout@v5
+
+      - name: Verify Lichess token is configured
+        env:
+          LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+        run: |
+          if [ -z "${LICHESS_TOKEN:-}" ]; then
+            echo "Missing repository secret LICHESS_TOKEN. Add a Lichess BOT token under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
 
       - name: Install C++20 build tools
         run: |
@@ -69,6 +78,7 @@ jobs:
           SHADOWBOT_NNUE_PATH: training/artifacts/shadowbot4-sbnnue3.nnue
           SHADOWBOT_MEMORY_PATH: docs/memory/verified-move-results.json
           SHADOWBOT_PAGES_MEMORY_URL: https://oddossososo.github.io/Shadowbot-4.0/memory/verified-move-results.json
+          SHADOWBOT_ALLOW_RATED: 'false'
           SHADOWBOT_LEARNING_BACKEND: ${{ vars.SHADOWBOT_LEARNING_BACKEND || 'json' }}
           SHADOWBOT_LEARNING_MIN_GAMES: '5'
           SHADOWBOT_LEARNING_MIN_WIN_RATE: ${{ vars.SHADOWBOT_LEARNING_MIN_WIN_RATE || '0.45' }}
@@ -82,7 +92,8 @@ jobs:
           timeout --signal=TERM --kill-after=30s 350m python -u bot.py
           status=$?
           if [ "$status" -eq 124 ] || [ "$status" -eq 143 ]; then
-            echo "Scheduled run window ended; dispatch the next verified Shadowbot 4.0 session."
+            echo "GitHub runner time limit reached; queue the next Shadowbot 4.0 session."
+            GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" gh workflow run bot-start.yml --ref main
             exit 0
           fi
           exit "$status"
